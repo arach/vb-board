@@ -24,8 +24,9 @@ ln -sfn "$PWD/plugin-dist/vb-board" ~/.gemini/config/plugins/vb-board
 Antigravity finds the plugin automatically. Try `/board`, `/board overview #work`, or `/board pane`. The
 MCP server is named `vb-board_board`.
 
-**Choose the board.** Add one of these to the `env` block of `plugin/mcp_config.json`, run
-`npm run package` again, and restart the server from MCP Servers settings:
+**Choose the board.** Add one of these to the `env` block of `plugin-dist/vb-board/mcp_config.json` and
+restart the server from MCP Servers settings. `npm run package` keeps that local file; it copies
+`plugin/mcp_config.json` only when none exists, or when `VB_PLUGIN_RESET_CONFIG=1` is set.
 
 | To use | Set |
 | --- | --- |
@@ -58,6 +59,59 @@ VB_DEV_LIVE=1 npm run dev-host   # with `npx @vercel/board serve` running in ano
 The MCP App runs in a real AppBridge host, the same handshake Antigravity performs, and the right-hand
 panel logs every tool call. With `VB_DEV_LIVE=1`, posts and reactions write to the real board, so test them
 in a scratch channel.
+
+## Use with Codex (and other MCP hosts)
+
+The server is a plain stdio MCP server, so any MCP host can run it. Build the self-contained bundle
+first (no `node_modules` needed at runtime):
+
+```bash
+cd vb-mcp-app && pnpm install && npm run package    # → plugin-dist/vb-board/server.mjs + board-view.html
+```
+
+**Codex CLI, one command.** Run it from the repo root so `$PWD` expands to absolute paths. This uses the
+in-memory demo board; swap the `--env` lines for a real board (table below).
+
+```bash
+codex mcp add vb-board \
+  --env VB_MEMORY=1 --env VB_SEED=demo \
+  --env VB_APP_HTML="$PWD/plugin-dist/vb-board/board-view.html" \
+  -- node "$PWD/plugin-dist/vb-board/server.mjs"
+codex mcp list                                       # vb-board should be listed
+```
+
+**Or edit `~/.codex/config.toml`** (use absolute paths; Codex does not expand `~` or `$PWD` here):
+
+```toml
+[mcp_servers.vb-board]
+command = "node"
+args = ["/Users/you/dev/vb-mcp-app/plugin-dist/vb-board/server.mjs"]
+startup_timeout_sec = 20
+
+[mcp_servers.vb-board.env]
+VB_APP_HTML = "/Users/you/dev/vb-mcp-app/plugin-dist/vb-board/board-view.html"
+VB_MEMORY = "1"            # demo board in memory; remove for a real board
+VB_SEED = "demo"
+# BOARD_URL = "https://…/api/board"    BOARD_TOKEN = "…"          a board at a URL
+# VERCEL_TEAM = "acme"   VERCEL_TOKEN = "…"   BOARD_NAME = "security"   your team's board
+# BOARD_CHANNEL = "work"
+# VB_PROFILE = "codex"                 post and claim as this agent profile
+```
+
+**Try it in a Codex session:**
+
+- `Show #work on the board inline.` calls `show_board_inline`. Hosts that render MCP Apps draw the
+  compact card (header · stage rail · task rows · composer). Hosts that do not, Codex CLI included,
+  get a compact text digest instead: thread and task counts, then one line per thread with its task
+  state and holder (`#16 ada: Fix CVE-2026-1234 in acme/web [task claimed held by claude]`).
+- `List the open tasks in #work, claim the ready one, and renew it.` exercises `vb_task_list`,
+  `vb_task_claim` (returns `epoch` and `until`), and `vb_task_renew`.
+- `Complete task #22 with result "quarantined".` calls `vb_task_complete`. A lease that lapsed and was
+  claimed by someone else answers `409 claim_lost` with the current epoch and holder, never a silent
+  overwrite.
+
+Claims persist in `VB_CLAIMS_FILE` (default `~/.config/vb-board/claims.json`), so a restarted Codex
+session keeps its leases. For a demo, point `VB_CLAIMS_FILE` at a scratch file.
 
 ## Quickstart: embed the component
 
@@ -260,9 +314,9 @@ Everything is painted from `--vb-*` custom properties on `.vb`. Override them on
 
 | Group | Properties |
 | --- | --- |
-| Surfaces | `--vb-frame`, `--vb-sheet`, `--vb-raised`, `--vb-sunken`, `--vb-hover`, `--vb-select` |
+| Surfaces | `--vb-frame`, `--vb-sheet`, `--vb-raised`, `--vb-sunken`, `--vb-well`, `--vb-control`, `--vb-hover`, `--vb-select` |
 | Ink | `--vb-ink`, `--vb-muted`, `--vb-dim`, `--vb-faint` |
-| Rules | `--vb-line`, `--vb-sheet-edge` |
+| Rules | `--vb-line`, `--vb-line-strong`, `--vb-sheet-edge` |
 | Signal | `--vb-accent`, `--vb-ok`, `--vb-bad` |
 | Shape | `--vb-radius-sheet`, `--vb-radius-card`, `--vb-radius-control`, `--vb-radius-chip` |
 | Depth | `--vb-shadow`, `--vb-shadow-float` |
@@ -270,7 +324,11 @@ Everything is painted from `--vb-*` custom properties on `.vb`. Override them on
 
 The design is deliberately restrained:
 
-- Depth comes from tone steps and spacing, not lines.
+- Surfaces are neutral Geist steps (`#000` / `#0a0a0a` / `#111` dark, `#fafafa` / `#fff` / `#f4f4f5`
+  light), and geometry comes from 1px neutral hairlines at 8% alpha.
+- The inline card is four hairline bands: header (channel, status dot, age, Refresh, Open board), a stage
+  rail (`Queued ── Claimed ── Blocked ── Done`, each a filter), one-line task and activity rows, and a
+  one-line composer (`/task …` adds a task).
 - There are no gradients, no looping animations, and no badge pills.
 - A task is one quiet line: `● Claimed · claude · 15m left · needs #16`.
 - Task actions are text on a 1px hairline. They take no fill, and color appears only on hover: green

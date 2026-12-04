@@ -82,6 +82,21 @@ async function onAction(a) {
       return task(`vb_task_${a.op}`, { taskId: a.taskId, reason: a.reason, kind: a.kind, result: a.result });
     case "task-create":
       return task("vb_task_create", { channel: a.channel || current?.channel, title: a.title, body: a.body, needs: a.needs });
+    case "open-board": {
+      // Fullscreen where the host offers it; otherwise ask the conversation for the side pane (view_board).
+      const modes = app.getHostContext()?.availableDisplayModes || [];
+      if (modes.includes("fullscreen")) {
+        await app.requestDisplayMode({ mode: "fullscreen" });
+        return;
+      }
+      if (app.getHostCapabilities()?.message) {
+        await app.sendMessage({ role: "user", content: [{ type: "text", text: `Open #${a.channel || current?.channel || ""} on the board in the side pane (view_board, lens ${a.lens || "overview"}).` }] });
+        view.toast("Asked for the side pane");
+        return;
+      }
+      view.toast("Ask for view_board to open the side pane");
+      return;
+    }
     case "open-link":
       if (app.getHostCapabilities()?.openLinks) await app.openLink({ url: a.url });
       return;
@@ -140,9 +155,10 @@ function applyContext(ctx) {
   }
   if (ctx.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
   // Inline frames get containerDimensions.maxHeight; the side pane and global view fill their container.
-  if ("containerDimensions" in ctx || !surfaceSet) {
+  if ("containerDimensions" in ctx || "displayMode" in ctx || !surfaceSet) {
     surfaceSet = true;
-    const inline = Boolean(ctx.containerDimensions && "maxHeight" in ctx.containerDimensions);
+    const all = { ...app.getHostContext(), ...ctx }; // a change notice may carry only the fields that changed
+    const inline = all.displayMode !== "fullscreen" && Boolean(all.containerDimensions && "maxHeight" in all.containerDimensions);
     document.body.dataset.surface = inline ? "inline" : "pane";
     view.setMode(inline ? "inline" : "pane");
   }

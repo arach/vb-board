@@ -19,7 +19,7 @@ async function rpc(method, params) {
   return body.result;
 }
 
-document.body.style.background = theme === "dark" ? "#0c0c0e" : "#f4f4f5";
+document.body.style.background = pane ? (theme === "dark" ? "#000000" : "#fafafa") : theme === "dark" ? "#161618" : "#f4f4f5";
 document.body.dataset.theme = theme;
 const frame = document.getElementById("app");
 frame.style.height = pane ? "100%" : "150px";

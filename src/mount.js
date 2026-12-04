@@ -21,6 +21,7 @@
  * Actions: { type: "switch", board?, channel?, lens? } · { type: "refresh" } · { type: "thread", messageId }
  *          { type: "post", channel, text } · { type: "reply", messageId, text } · { type: "react", messageId, emoji, remove }
  *          { type: "open-link", url } · { type: "lens", lens } (local; no fetch needed)
+ *          { type: "open-board", channel, lens } (inline card's "Open board": the host decides what larger view to show)
  *          { type: "task", op: "claim"|"renew"|"block"|"unblock"|"complete"|"release"|"fail"|"reopen", taskId, reason?, kind?, result? }
  *          { type: "task-create", channel, title, body?, needs? }
  * Task actions render only when the view says the server has task tools (view.taskTools). Settling
@@ -47,6 +48,8 @@ const ICONS = {
   close: `<path d="m4 4 8 8M12 4l-8 8"/>`,
   file: `<path d="M9 2H4.5A1.5 1.5 0 0 0 3 3.5v9A1.5 1.5 0 0 0 4.5 14h7a1.5 1.5 0 0 0 1.5-1.5V6Z"/><path d="M9 2v4h4"/>`,
   image: `<rect x="2.5" y="3" width="11" height="10" rx="1.5"/><circle cx="6" cy="6.5" r="1.2"/><path d="m3 12 3.5-3.5 2.5 2.5 1.5-1.5 3 3"/>`,
+  open: `<rect x="2.5" y="3" width="11" height="10" rx="1.5"/><path d="M2.5 6h11"/>`,
+  arrow: `<path d="M3 8h10M9 4l4 4-4 4"/>`,
   hash: `<path d="M6 2.5 5 13.5M11 2.5l-1 11M2.8 6h11M2.2 10h11"/>`,
 };
 const icon = (n) => `<svg class="vb-ico" viewBox="0 0 16 16" aria-hidden="true">${ICONS[n] || ""}</svg>`;
@@ -122,12 +125,14 @@ export function mountBoardView(el, options = {}) {
     taskForm: null, // { id, op, kind } an inline reason/result field under a task
     taskDraft: "",
     newTask: null, // { title, needs } while the New task composer is open
+    stage: null, // inline rail filter: queued | claimed | blocked | done
   };
 
   const root = document.createElement("div");
   root.className = "vb";
   root.innerHTML = `
     <header class="vb-top" data-r="top"></header>
+    <nav class="vb-railband" data-r="rail" aria-label="Task stages"></nav>
     <div class="vb-sheet">
       <nav class="vb-chans" data-r="chans" aria-label="Channels"></nav>
       <section class="vb-main" aria-label="Board">
@@ -178,6 +183,7 @@ export function mountBoardView(el, options = {}) {
     if (action.type === "lens") {
       st.lens = action.lens;
       st.showAll = false;
+      if (action.lens !== "tasks") st.stage = null;
       render();
       if (!opts.onAction) return;
     }
@@ -402,6 +408,130 @@ export function mountBoardView(el, options = {}) {
     );
   }
 
+  /* A task as one scannable row: state dot · title / state · owner · needs · side time; the lease
+     line and quiet actions sit under it, and a click opens the thread in place (or in the inspector). */
+  function flightRow(t) {
+    const k = t.task;
+    const tone = OPEN_TASK_STATES.has(k.state) ? TASK_TONE[k.state] : "ok";
+    const who = k.claim ? actorName(k.claim.actor) : k.for ? `for ${actorName(k.for)}` : k.owner ? actorName(k.owner) : t.author?.name;
+    const note = k.blocked ? `${k.blocked.kind ? `${k.blocked.kind.replace(/_/g, " ")}: ` : ""}${k.blocked.reason || ""}` : k.result || k.reason || "";
+    const open = !isWide() && st.open.has(t.id);
+    const bar = open ? "" : taskBar(t);
+    const lease = !bar && k.state === "claimed" && k.claim ? leaseMeta(k, t.id) : "";
+    const meta = [
+      `<span>${esc(TASK_LABEL[k.state] || k.state)}</span>`,
+      who ? `<span>${esc(who)}</span>` : "",
+      k.needs?.length ? `<span class="vb-mono">needs ${k.needs.map((n) => `#${esc(n)}`).join(" ")}</span>` : "",
+      t.replyCount ? `<span>${t.replyCount} repl${t.replyCount === 1 ? "y" : "ies"}</span>` : "",
+    ].filter(Boolean);
+    return (
+      `<div class="vb-row vb-flight" role="button" tabindex="0" data-act="select" data-thread="${esc(t.id)}" data-state="${esc(k.state)}" data-selected="${st.selected === t.id}" aria-expanded="${open}">` +
+      `<span${tone ? ` data-tone="${tone}"` : ""}><i class="vb-dot"></i></span>` +
+      `<span class="vb-flight-main"><span class="vb-row-title">${esc(firstLine(t.text) || (t.blocks?.[0] ? registry.summarize(t.blocks[0]) : "(no text)"))}</span>` +
+      `<span class="vb-row-meta">${meta.join('<span class="vb-sep">·</span>')}${lease ? `<span class="vb-sep">·</span>${lease}` : ""}</span>` +
+      (note ? `<span class="vb-flight-note">${esc(note)}</span>` : "") +
+      `</span>` +
+      `<span class="vb-row-side">#${esc(t.id)}<span class="vb-sep"> · </span>${esc(ago(t.lastAt || t.createdAt))}</span>` +
+      (bar ? `<div class="vb-flight-bar">${bar}</div>` : "") +
+      (open ? `<div class="vb-row-open">${thread(t, { full: true })}</div>` : "") +
+      `</div>`
+    );
+  }
+
+  /* ── Inline card: header band · stage rail · quiet tabs · one-line rows · one-line composer ── */
+
+  const isInline = () => root.dataset.vbMode === "inline";
+  const STAGES = [
+    ["queued", "Queued", (s) => s === "ready" || s === "waiting", "muted"],
+    ["claimed", "Claimed", (s) => s === "claimed", "accent"],
+    ["blocked", "Blocked", (s) => s === "blocked", "bad"],
+    ["done", "Done", (s) => !OPEN_TASK_STATES.has(s), "ok"],
+  ];
+  const stageOf = (id) => STAGES.find((x) => x[0] === id);
+  const stageCounts = (list) => Object.fromEntries(STAGES.map(([id, , is]) => [id, list.filter((t) => is(t.task.state)).length]));
+
+  function inlineTop() {
+    const v = st.view;
+    const list = v?.tasks?.list || [];
+    const n = stageCounts(list);
+    const s = st.status;
+    const [tone, label] =
+      s.state === "error" ? ["bad", s.text || "Offline"]
+      : s.state === "syncing" || s.state === "connecting" ? ["muted", s.text || (s.state === "syncing" ? "Syncing" : "Connecting")]
+      : n.claimed ? ["accent", `${n.claimed} claimed`]
+      : n.blocked ? ["bad", `${n.blocked} blocked`]
+      : n.done ? ["ok", `${n.done} done`]
+      : ["ok", "Live"];
+    const lastAt = (v?.threads || []).reduce((a, t) => (String(t.lastAt || "") > String(a) ? t.lastAt : a), "");
+    const board = v?.board?.label || v?.board?.name || "";
+    return (
+      `<button class="vb-ctx" data-act="menu" aria-haspopup="menu" aria-expanded="${st.menu}" title="Switch board or channel">${MARK}` +
+      `<b>${v ? `#${esc(v.channel)}` : esc(opts.title)}</b>${board ? `<span class="vb-ctx-board">${esc(board)}</span>` : ""}${icon("chevron")}</button>` +
+      `<span class="vb-spacer"></span>` +
+      `<span class="vb-pulse vb-dotlabel" data-tone="${tone}"><i class="vb-dot"></i>${esc(label)}</span>` +
+      (lastAt ? `<span class="vb-ago" title="last activity">${esc(ago(lastAt))}</span>` : "") +
+      (opts.onAction
+        ? `<span class="vb-vr" aria-hidden="true"></span>` +
+          `<button class="vb-ghost" data-act="refresh" aria-busy="${st.busy}" title="Refresh">${icon("refresh")}<span>Refresh</span></button>` +
+          `<button class="vb-ghost vb-btn" data-act="open-board" title="Open the board in a larger view">${icon("open")}<span>Open board</span></button>`
+        : "")
+    );
+  }
+
+  function renderRail() {
+    const r = $("rail");
+    const v = st.view;
+    // A channel with no tasks gets no rail: four zeros are dead space, not information.
+    if (!isInline() || !v || v.sections || !v.tasks?.list?.length) return (r.innerHTML = "");
+    const n = stageCounts(v.tasks.list);
+    r.innerHTML = STAGES.map(
+      ([id, label, , tone], i) =>
+        (i ? `<span class="vb-stage-line" aria-hidden="true"></span>` : "") +
+        `<button class="vb-stage" data-act="stage" data-stage="${id}" aria-pressed="${st.stage === id}" data-empty="${!n[id]}" title="${n[id] ? `Show ${label.toLowerCase()} tasks` : `No ${label.toLowerCase()} tasks`}">` +
+        `<span class="vb-dotlabel" data-tone="${n[id] ? tone : "muted"}"><i class="vb-dot"></i></span>${label}<i>${n[id]}</i></button>`,
+    ).join("");
+  }
+
+  /* One task, one line: dot · #id · title · lease or state · quiet actions. Click opens the thread under it. */
+  function lineRow(t) {
+    const k = t.task;
+    const tone = OPEN_TASK_STATES.has(k.state) ? TASK_TONE[k.state] : "ok";
+    const open = st.open.has(t.id);
+    const who = k.claim ? actorName(k.claim.actor) : k.for ? `for ${actorName(k.for)}` : k.owner ? actorName(k.owner) : t.author?.name;
+    const why = k.blocked ? (k.blocked.kind || "").replace(/_/g, " ") || "blocked" : k.needs?.length && k.state === "waiting" ? `needs ${k.needs.map((x) => `#${x}`).join(" ")}` : "";
+    const lease = k.state === "claimed" && k.claim ? leaseMeta(k, t.id) : "";
+    const meta = lease || `<span class="vb-line-state">${[TASK_LABEL[k.state] || k.state, who, why].filter(Boolean).map(esc).join('<span class="vb-sep"> · </span>')}</span>`;
+    // The line carries the primary move (Claim, Renew · Complete, Unblock, Reopen); opening it shows every action under the thread.
+    const PRIMARY = new Set(["claim", "renew", "complete", "unblock", "reopen"]);
+    const acts = canTask() && k.source !== "block" && !open ? taskActions(t).filter((b) => PRIMARY.has(b.match(/data-op="(\w+)"/)?.[1])) : [];
+    const form = st.taskForm?.id === t.id ? taskForm(t) : "";
+    const note = k.blocked?.reason || k.result || "";
+    return (
+      `<div class="vb-line" role="button" tabindex="0" data-act="select" data-thread="${esc(t.id)}" data-state="${esc(k.state)}" data-selected="${st.selected === t.id}" aria-expanded="${open}"${note ? ` title="${esc(note)}"` : ""}>` +
+      `<span class="vb-line-dot"${tone ? ` data-tone="${tone}"` : ""}><i class="vb-dot"></i></span>` +
+      `<span class="vb-line-id">#${esc(t.id)}</span>` +
+      `<span class="vb-line-title">${esc(firstLine(t.text) || (t.blocks?.[0] ? registry.summarize(t.blocks[0]) : "(no text)"))}</span>` +
+      `<span class="vb-line-meta">${meta}</span>` +
+      (acts.length ? `<span class="vb-taskbar vb-line-acts" data-task="${esc(t.id)}">${acts.join('<span class="vb-sep">·</span>')}</span>` : "") +
+      (form ? `<div class="vb-line-form">${form}</div>` : "") +
+      (open ? `<div class="vb-row-open">${thread(t, { full: true })}</div>` : "") +
+      `</div>`
+    );
+  }
+  const lineLabel = (label, n, meta = "") =>
+    `<div class="vb-linehead"><span class="vb-eyebrow">${label}</span>${n !== "" ? `<span class="vb-count">${n}</span>` : ""}<span class="vb-spacer"></span>${meta}</div>`;
+  const byUrgency = (a, b) => ["claimed", "blocked", "ready", "waiting"].indexOf(a.task.state) - ["claimed", "blocked", "ready", "waiting"].indexOf(b.task.state);
+
+  function inlineTasks(list) {
+    const stage = stageOf(st.stage);
+    const ts = (stage ? list.filter((t) => stage[2](t.task.state)) : list).slice().sort((a, b) => {
+      const oa = OPEN_TASK_STATES.has(a.task.state), ob = OPEN_TASK_STATES.has(b.task.state);
+      return oa !== ob ? (oa ? -1 : 1) : oa ? byUrgency(a, b) : 0;
+    });
+    if (!ts.length) return `<div class="vb-empty">${stage ? `No ${stage[1].toLowerCase()} tasks in #${esc(st.view.channel)}.` : `No tasks in #${esc(st.view.channel)} yet. Type <span class="vb-mono">/task …</span> below to add one.`}</div>`;
+    return `<div class="vb-lines">${ts.map(lineRow).join("")}</div>`;
+  }
+
   function tiles(list, { strip = false } = {}) {
     if (!list.length) return `<div class="vb-empty">No files in this channel yet.</div>`;
     return `<div class="vb-tiles${strip ? " vb-strip" : ""}">${list
@@ -429,7 +559,7 @@ export function mountBoardView(el, options = {}) {
         `</div>`
       );
     }
-    return thread(t);
+    return t.task ? flightRow(t) : thread(t);
   }
   function taskLanes(list) {
     return newTaskComposer() + taskLaneGroups(list);
@@ -441,11 +571,12 @@ export function mountBoardView(el, options = {}) {
       const ts = list.filter((t) => lane(t) === id);
       if (!ts.length) return "";
       const tone = id === "done" ? "ok" : TASK_TONE[id];
-      return `<div class="vb-group"><span class="vb-dotlabel"${tone ? ` data-tone="${tone}"` : ""}><i class="vb-dot"></i></span><span class="vb-eyebrow">${label} · ${ts.length}</span></div>${ts.map((t) => taskCardItem(t)).join("")}`;
+      return `<div class="vb-group"><span class="vb-dotlabel"${tone ? ` data-tone="${tone}"` : ""}><i class="vb-dot"></i></span><span class="vb-eyebrow">${label}</span><span class="vb-count">${ts.length}</span></div><div class="vb-rows">${ts.map((t) => taskCardItem(t)).join("")}</div>`;
     }).join("");
   }
 
   function overviewView(v) {
+    if (isInline()) return inlineOverview(v);
     const threads = v.threads || [];
     const tasks = v.tasks?.list || [];
     const openTasks = tasks.filter((t) => OPEN_TASK_STATES.has(t.task.state));
@@ -462,13 +593,12 @@ export function mountBoardView(el, options = {}) {
     ];
     const strip =
       `<div class="vb-ov-strip">` +
-      stats.map((s) => `<div class="vb-ov-stat"${s.tone ? ` data-tone="${s.tone}"` : ""}><b>${s.n}</b><span>${s.l}</span></div>`).join("") +
-      (lastAt ? `<span class="vb-ov-last">last ${esc(ago(lastAt))}</span>` : "") +
+      stats.map((s) => `<div class="vb-ov-stat"${s.tone ? ` data-tone="${s.tone}"` : ""}><b>${s.n}</b><span>${s.tone ? `<i class="vb-dot"></i>` : ""}${s.l}</span></div>`).join("") +
       `</div>`;
 
     const activeSection = openTasks.length
-      ? `<div class="vb-group"><span class="vb-dotlabel" data-tone="accent"><i class="vb-dot"></i></span><span class="vb-eyebrow">In flight · ${openTasks.length}</span></div>` +
-        openTasks.map((t) => taskCardItem(t)).join("")
+      ? `<div class="vb-group"><span class="vb-eyebrow">In flight</span><span class="vb-count">${openTasks.length}</span></div>` +
+        `<div class="vb-rows">${openTasks.map((t) => taskCardItem(t)).join("")}</div>`
       : "";
 
     // Trailing activity: newest events across threads + replies as crisp 1-line items
@@ -499,7 +629,7 @@ export function mountBoardView(el, options = {}) {
     events.sort((a, b) => String(b.at).localeCompare(String(a.at)));
 
     const activitySection =
-      `<div class="vb-group"><span class="vb-eyebrow">Trailing activity · ${events.length}</span></div>` +
+      `<div class="vb-group"><span class="vb-eyebrow">Trailing activity</span><span class="vb-count">${events.length}</span><span class="vb-spacer"></span>${lastAt ? `<span class="vb-group-meta">last ${esc(ago(lastAt))}</span>` : ""}</div>` +
       (events.length
         ? `<div class="vb-activity">${events
             .map(
@@ -516,6 +646,40 @@ export function mountBoardView(el, options = {}) {
         : `<div class="vb-empty">No activity in #${esc(v.channel)} yet.</div>`);
 
     return strip + activeSection + activitySection;
+  }
+
+  function activityRows(v, limit = Infinity) {
+    const events = (v.threads || []).map((t) => {
+      const latest = t.replies?.length ? t.replies[t.replies.length - 1] : t;
+      const isTask = Boolean(t.task);
+      return {
+        id: t.id,
+        at: t.lastAt || t.createdAt || "",
+        actor: latest.author?.name || t.author?.name || "",
+        kind: isTask ? (TASK_LABEL[t.task.state] || t.task.state) : t.replyCount ? `${t.replyCount} repl${t.replyCount === 1 ? "y" : "ies"}` : "post",
+        tone: isTask ? (OPEN_TASK_STATES.has(t.task.state) ? TASK_TONE[t.task.state] : "ok") : "",
+        summary: (isTask && t.task.block?.data?.title) || firstLine(latest.text) || firstLine(t.text) || (t.blocks?.[0] ? registry.summarize(t.blocks[0]) : "(update)"),
+      };
+    });
+    events.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    return events.slice(0, limit).map(
+      (e) =>
+        `<button type="button" class="vb-act-row" data-act="select" data-thread="${esc(e.id)}" data-selected="${st.selected === e.id}">` +
+        `<span class="vb-act-dot"${e.tone ? ` data-tone="${e.tone}"` : ""}><i class="vb-dot"></i></span>` +
+        `<span class="vb-act-kind">${esc(e.kind)}</span><span class="vb-act-sum">${esc(e.summary)}</span>` +
+        `<span class="vb-act-actor">${esc(e.actor)}</span><span class="vb-act-time">${esc(ago(e.at))}</span></button>`,
+    );
+  }
+
+  function inlineOverview(v) {
+    const open = (v.tasks?.list || []).filter((t) => OPEN_TASK_STATES.has(t.task.state)).sort(byUrgency);
+    const acts = activityRows(v, open.length ? Math.max(2, 5 - open.length) : 5);
+    const total = (v.threads || []).length;
+    const flight = open.length ? lineLabel("In flight", open.length) + `<div class="vb-lines">${open.map(lineRow).join("")}</div>` : "";
+    const trail = acts.length
+      ? lineLabel("Trailing activity", "", total > acts.length ? `<button type="button" class="vb-linehead-more" data-act="lens" data-lens="threads">All ${total} threads</button>` : "") + `<div class="vb-activity">${acts.join("")}</div>`
+      : `<div class="vb-empty">No activity in #${esc(v.channel)} yet.</div>`;
+    return flight + trail;
   }
 
   /* viewSpec@1 sections */
@@ -554,13 +718,17 @@ export function mountBoardView(el, options = {}) {
   /* ── Render: regions ─────────────────────────────────────────────────── */
 
   function renderTop() {
+    if (isInline()) return ($("top").innerHTML = inlineTop());
     const v = st.view;
     const boardLabel = v?.board?.label || v?.board?.name || "…";
+    const inline = root.dataset.vbMode === "inline";
+    const chan = inline && v?.channel ? `<span class="vb-crumb-sep">/</span><b class="vb-crumb-chan">#${esc(v.channel)}</b>` : "";
     $("top").innerHTML =
       `<span class="vb-brand">${MARK}<span>${esc(opts.title)}</span></span>` +
-      `<button class="vb-boardbtn" data-act="menu" aria-haspopup="menu" aria-expanded="${st.menu}" title="Switch board or channel"><span>${esc(boardLabel)}</span>${icon("chevron")}</button>` +
+      `<span class="vb-crumb-sep" aria-hidden="true">/</span>` +
+      `<button class="vb-boardbtn" data-act="menu" aria-haspopup="menu" aria-expanded="${st.menu}" title="Switch board or channel"><span>${esc(boardLabel)}</span>${chan}${icon("chevron")}</button>` +
       `<span class="vb-spacer"></span>` +
-      (opts.onAction ? `<button class="vb-ghost" data-act="refresh" aria-busy="${st.busy}" title="Refresh">${icon("refresh")}<span>Refresh</span></button>` : "");
+      (opts.onAction ? `<button class="vb-ghost vb-btn" data-act="refresh" aria-busy="${st.busy}" title="Refresh" aria-label="Refresh">${icon("refresh")}<span class="vb-btn-label">Refresh</span></button>` : "");
   }
 
   function renderChans() {
@@ -582,8 +750,14 @@ export function mountBoardView(el, options = {}) {
     const seg = v.sections
       ? `<span class="vb-headmeta">viewSpec@1 · ${esc(v.spec.layout)}</span>`
       : `<div class="vb-seg" role="group" aria-label="Lens">${LENSES.map((l) => `<button data-act="lens" data-lens="${l.id}" aria-pressed="${st.lens === l.id}">${l.label}${counts[l.id] !== "" ? `<i>${counts[l.id]}</i>` : ""}</button>`).join("")}</div>`;
-    const meta = !v.sections && c.open ? `<span class="vb-headmeta">${c.open} open${c.claimed ? ` · ${c.claimed} claimed` : ""}${c.blocked ? ` · ${c.blocked} blocked` : ""}</span>` : "";
+    const meta = !v.sections && c.open ? `<span class="vb-headmeta">${c.open} open${c.claimed ? ` <span class="vb-sep">·</span> ${c.claimed} claimed` : ""}${c.blocked ? ` <span class="vb-sep">·</span> ${c.blocked} blocked` : ""}</span>` : "";
     const title = v.sections && v.spec.title ? `<b>${esc(v.spec.title)}</b><span class="vb-dim">#${esc(v.channel)}</span>` : `<b># ${esc(v.channel)}</b><span class="vb-dim">${esc(v.board?.label || v.board?.name)}</span>`;
+    if (isInline() && !v.sections) {
+      const tabs = `<div class="vb-tabs" role="tablist" aria-label="Lens">${LENSES.map((l) => `<button role="tab" data-act="lens" data-lens="${l.id}" aria-selected="${st.lens === l.id}">${l.label}${counts[l.id] !== "" && counts[l.id] ? `<i>${counts[l.id]}</i>` : ""}</button>`).join("")}</div>`;
+      const stage = stageOf(st.stage);
+      const filter = stage ? `<button type="button" class="vb-filter" data-act="stage" data-stage="${stage[0]}" title="Clear filter">${stage[1]} only<span class="vb-sep">·</span>clear</button>` : "";
+      return ($("head").innerHTML = `${tabs}<span class="vb-spacer"></span>${filter}`);
+    }
     $("head").innerHTML = `<button class="vb-title" data-act="menu-title">${title}${icon("chevron")}</button><span class="vb-spacer"></span>${meta}${seg}`;
   }
 
@@ -607,7 +781,7 @@ export function mountBoardView(el, options = {}) {
     } else if (st.lens === "overview") {
       html = overviewView(v);
     } else if (st.lens === "tasks") {
-      html = taskLanes(v.tasks?.list || []);
+      html = isInline() ? inlineTasks(v.tasks?.list || []) : taskLanes(v.tasks?.list || []);
     } else if (st.lens === "threads") {
       html = v.threads.length ? [...v.threads].reverse().map((t) => row(t)).join("") : `<div class="vb-empty">No threads in #${esc(v.channel)} yet.</div>`;
     } else if (st.lens === "attachments") {
@@ -655,7 +829,9 @@ export function mountBoardView(el, options = {}) {
     const focused = f.contains(document.activeElement);
     f.innerHTML =
       (st.replyTo ? `<div class="vb-replying">Replying to <b>${esc(st.replyTo.author)}</b> · #${esc(st.replyTo.id)}<button type="button" data-act="cancel-reply" title="Cancel reply">${icon("close")}</button></div>` : "") +
-      `<div class="vb-compose"><textarea rows="1" name="text" placeholder="${st.replyTo ? "Reply in thread…" : `Message # ${esc(v.channel)}…`}" aria-label="Message">${esc(st.draft)}</textarea><button class="vb-send" type="button" data-act="form-submit" ${st.draft.trim() ? "" : "disabled"}>Send</button></div>`;
+      (isInline()
+        ? `<div class="vb-compose vb-compose-line"><textarea rows="1" name="text" placeholder="${st.replyTo ? "Reply in thread…" : `Post to #${esc(v.channel)}${canTask() ? " or /task to add a task" : ""}…`}" aria-label="Message">${esc(st.draft)}</textarea><button class="vb-send vb-btn" type="button" data-act="form-submit" ${st.draft.trim() ? "" : "disabled"}>${st.replyTo ? "Reply" : "Send"}${icon("arrow")}</button></div>`
+        : `<div class="vb-compose"><textarea rows="1" name="text" placeholder="${st.replyTo ? "Reply in thread…" : `Message # ${esc(v.channel)}…`}" aria-label="Message">${esc(st.draft)}</textarea><button class="vb-send" type="button" data-act="form-submit" ${st.draft.trim() ? "" : "disabled"}>Send</button></div>`);
     if (focused) {
       const ta = f.querySelector("textarea");
       ta.focus();
@@ -664,6 +840,7 @@ export function mountBoardView(el, options = {}) {
   }
 
   function renderStatus() {
+    if (isInline() && st.view) renderTop();
     const v = st.view;
     const s = st.status;
     const tone = s.state === "live" ? "ok" : s.state === "error" ? "bad" : s.state === "syncing" ? "accent" : "muted";
@@ -671,6 +848,7 @@ export function mountBoardView(el, options = {}) {
     const src = v?.source ? `${v.source.mode}${v.source.url && v.source.mode !== "memory" ? ` · ${v.source.url.replace(/^https?:\/\//, "")}` : ""}` : "";
     $("status").innerHTML =
       `<span class="vb-dotlabel" data-tone="${tone}"><i class="vb-dot"></i>${esc(label)}</span>` +
+      (v?.channel ? `<span class="vb-sep">·</span><span class="vb-status-chan">#${esc(v.channel)}</span>` : "") +
       (src ? `<span class="vb-sep">·</span><span class="vb-hide-narrow">${esc(src)}</span>` : "") +
       `<span class="vb-spacer"></span>` +
       (v?.fetchedAt ? `<span>${esc(when(v.fetchedAt).split(" · ")[0])}</span>` : "");
@@ -693,6 +871,7 @@ export function mountBoardView(el, options = {}) {
     const active = root.contains(document.activeElement) ? document.activeElement : null;
     const refocus = active && ["taskreason", "ntitle", "nneeds"].includes(active.name) ? { name: active.name, pos: active.selectionStart } : null;
     renderTop();
+    renderRail();
     renderChans();
     renderHead();
     renderList();
@@ -765,6 +944,12 @@ export function mountBoardView(el, options = {}) {
         return act({ type: "switch", board: t.dataset.board || v?.request?.board, channel: t.dataset.board ? undefined : t.dataset.channel, lens: st.lens }).catch(() => {});
       case "refresh":
         return act({ type: "refresh" }).catch(() => {});
+      case "stage":
+        st.stage = st.stage === t.dataset.stage ? null : t.dataset.stage;
+        if (st.stage && st.lens !== "tasks") return act({ type: "lens", lens: "tasks" }, { quiet: true }).catch(() => {});
+        return render();
+      case "open-board":
+        return act({ type: "open-board", channel: v?.channel, lens: st.lens }, { quiet: true }).catch(() => {});
       case "show-all":
         st.showAll = true;
         return renderList();
@@ -834,7 +1019,7 @@ export function mountBoardView(el, options = {}) {
   }
 
   function onKey(e) {
-    if (e.target.matches?.(".vb-row") && (e.key === "Enter" || e.key === " ")) {
+    if (e.target.matches?.(".vb-row, .vb-line") && (e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
       select(e.target.dataset.thread);
     }
@@ -888,6 +1073,17 @@ export function mountBoardView(el, options = {}) {
     const text = st.draft.trim();
     if (!text || !canWrite()) return;
     const v = st.view;
+    const slash = !st.replyTo && canTask() && text.match(/^\/task\s+(.+)$/s);
+    if (slash) {
+      st.draft = "";
+      renderComposer();
+      const out = await taskAct({ type: "task-create", channel: v.channel, title: slash[1].trim() }, () => "Task created");
+      if (!out) {
+        st.draft = text;
+        renderComposer();
+      }
+      return;
+    }
     const action = st.replyTo ? { type: "reply", messageId: st.replyTo.id, text, channel: v.channel } : { type: "post", channel: v.channel, text };
     const prevDraft = st.draft;
     st.draft = "";

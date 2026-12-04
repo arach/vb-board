@@ -10,7 +10,9 @@
 //                               unblock, complete, fail, cancel, needs, reopen, claims); answers structuredContent
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { realpathSync } from "node:fs";
+import { realpathSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { createAppServer } from "./server.mjs";
@@ -30,7 +32,7 @@ const hostJs = (await build({ entryPoints: [here("./dev/host.js")], bundle: true
 
 const hostPage = `<!DOCTYPE html><meta charset="utf-8"><title>vb MCP App dev host</title>
 <style>body{margin:0;font:12px system-ui;display:grid;grid-template-columns:minmax(320px,var(--w,640px)) 1fr;height:100vh}
-#wrap{padding:16px;overflow:auto}iframe{display:block;width:100%;border:0;background:transparent}
+#wrap{padding:24px 20px;overflow:auto}iframe{display:block;width:100%;border:0;background:transparent}
 pre{margin:0;padding:12px;overflow:auto;white-space:pre-wrap;color:#888;font:11px ui-monospace,monospace}
 body[data-shot] {grid-template-columns:1fr} body[data-shot] pre{display:none}</style>
 <div id="wrap"><iframe id="app" sandbox="allow-scripts allow-popups"></iframe></div><pre id="log"></pre>
@@ -39,16 +41,20 @@ body[data-shot] {grid-template-columns:1fr} body[data-shot] pre{display:none}</s
 
 const link = (href, label, note) => `<li><a href="${href}">${label}</a><span>${note}</span></li>`;
 const indexPage = () => `<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>vb-mcp-app dev host</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f4f5;color:#18181b;font:14px/1.55 ui-sans-serif,system-ui,sans-serif}
-@media (prefers-color-scheme:dark){body{background:#111113;color:#ececef}a{color:#ececef}span{color:#8a8a93}}
-main{width:min(560px,90vw)}h1{font-size:17px;font-weight:600;letter-spacing:-.01em;margin:0 0 4px}p{margin:0 0 22px;color:#71717a}
-ul{list-style:none;margin:0;padding:0}li{display:flex;justify-content:space-between;gap:16px;padding:9px 0}a{color:#18181b;text-decoration:none;font-weight:500}a:hover{text-decoration:underline}span{color:#71717a;font-size:13px}
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#fafafa;color:#0a0a0a;font:14px/1.55 Geist,Inter,ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{width:min(600px,90vw)}h1{font-size:17px;font-weight:600;letter-spacing:-.015em;margin:0 0 4px}p{margin:0 0 20px;color:#737373}
+ul{list-style:none;margin:0;padding:0;border:1px solid rgba(0,0,0,.08);border-radius:10px;background:#fff}li{display:flex;justify-content:space-between;gap:16px;padding:10px 14px}li+li{border-top:1px solid rgba(0,0,0,.08)}
+a{color:#0a0a0a;text-decoration:none;font-weight:500}a:hover{text-decoration:underline;text-underline-offset:3px}span{color:#737373;font-size:12.5px;font-family:ui-monospace,monospace}
+@media (prefers-color-scheme:dark){body{background:#000;color:#ededed}a{color:#ededed}span,p{color:#8a8a8a}ul{background:#0a0a0a;border-color:rgba(255,255,255,.08)}li+li{border-color:rgba(255,255,255,.08)}}
 code{font:12px ui-monospace,monospace}</style>
 <main><h1>vb-mcp-app</h1><p>${note || (getApp().adapter.mode === "memory" ? "Demo board in memory." : `Live board: <code>${getApp().adapter.label}</code> (${getApp().adapter.mode}).`)} The MCP App runs in a real AppBridge host; the component runs bare.</p><ul>
 ${links.join("\n")}
-${link("/?theme=light&lens=overview", "Inline · overview", "show_board_inline, light")}
-${link("/?theme=dark", "Inline · feed", "show_board_inline, dark")}
-${link("/?theme=light&lens=tasks&channel=work", "Inline · tasks", "#work")}
+${link("/?theme=dark&lens=overview&channel=work&w=640", "Inline · dark", "show_board_inline, overview, 640px")}
+${link("/?theme=light&lens=overview&channel=work&w=640", "Inline · light", "show_board_inline, overview, 640px")}
+${link("/?theme=dark&lens=tasks&channel=work&w=600", "Inline · tasks", "leases + quiet actions, dark")}
+${link("/?theme=light&w=560", "Inline · feed", "560px, light")}
+${link("/component?mode=inline&theme=dark", "Inline card · component", "mountBoardView mode=inline, centered")}
+${link("/component?mode=inline&theme=light", "Inline card · component light", "mountBoardView mode=inline, centered")}
 ${link("/?theme=dark&mode=pane&w=1280", "Side pane", "view_board, wide with inspector")}
 ${link(`/?theme=dark&mode=pane&w=1280&spec=${encodeURIComponent(JSON.stringify({ title: "Release ops", layout: "split", blocks: [{ type: "status-strip", channel: "work" }, { type: "task-list", channel: "work", filter: "open" }, { type: "attachment-strip" }, { type: "feed", channel: "deploys", limit: 3 }] }))}`, "viewSpec@1", "split layout")}
 ${link("/component?theme=light", "mountBoardView", "the bare component")}
@@ -56,8 +62,11 @@ ${link("/component?theme=light", "mountBoardView", "the bare component")}
 
 const componentPage = (q) => `<!DOCTYPE html><meta charset="utf-8"><title>mountBoardView demo</title>
 <link rel="stylesheet" href="/dist/board-viewer.css">
-<style>html,body{margin:0;height:100%;background:${q.get("theme") === "light" ? "#ececee" : "#0c0c0e"}}#board{height:100vh;padding:20px;box-sizing:border-box}</style>
+<style>html,body{margin:0;height:100%;background:${q.get("mode") === "inline" ? (q.get("theme") === "light" ? "#f4f4f5" : "#161618") : q.get("theme") === "light" ? "#fafafa" : "#000000"}}
+#board{height:100vh;padding:20px;box-sizing:border-box}
+body[data-mode="inline"]{display:grid;place-items:center}body[data-mode="inline"] #board{height:auto;width:min(${Number(q.get("w")) || 640}px,calc(100vw - 40px));padding:0}</style>
 <div id="board"></div>
+<script>document.body.dataset.mode=new URLSearchParams(location.search).get("mode")||"embed"</script>
 <script type="module">
 import { mountBoardView, registerBlockRenderer } from "/dist/board-viewer.mjs";
 import { scoutRenderers } from "/dist/scout-blocks.mjs";
@@ -65,6 +74,7 @@ const q = new URLSearchParams(location.search);
 const rpc = async (name, args) => (await (await fetch("/rpc", { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) })).json()).result.structuredContent;
 const args = Object.fromEntries(["channel", "lens"].filter((k) => q.get(k)).map((k) => [k, q.get(k)]));
 if (!args.lens) args.lens = "overview";
+if (!args.channel && q.get("mode") === "inline") args.channel = "work";
 const view = mountBoardView(document.getElementById("board"), {
   theme: q.get("theme") || "auto", mode: q.get("mode") || "embed", title: "Vercel Board",
   renderers: q.get("raw") === "1" ? {} : scoutRenderers,
@@ -138,6 +148,8 @@ if (isMain) {
   if (process.argv.includes("--demo")) {
     await import("./scripts/demo-dry-run.mjs");
   } else {
+    // The demo board's claims live in a throwaway file, never in the real ~/.config/vb-board store.
+    if (process.env.VB_DEV_LIVE !== "1" && !process.env.VB_CLAIMS_FILE) process.env.VB_CLAIMS_FILE = join(mkdtempSync(join(tmpdir(), "vb-dev-")), "claims.json");
     const adapter = process.env.VB_DEV_LIVE === "1" ? undefined : await createMemoryAdapter({ seed: seedDemoBoard });
     const app = createAppServer({ adapter });
     const host = await startDevHost({ getApp: () => app });

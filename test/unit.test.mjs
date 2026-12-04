@@ -63,6 +63,7 @@ test("restraint guard: no gradients, keyframes, animations, or button clutter in
   const { readFile } = await import("node:fs/promises");
   const css = await readFile(new URL("../src/viewer.css", import.meta.url), "utf8");
   assert.doesNotMatch(css, /gradient\(|@keyframes|animation:/);
+  assert.doesNotMatch(css, /border-radius:\s*999|glow|text-shadow/, "no pill radii or glow anywhere");
   const { scoutRenderers } = await import("../extensions/scout-blocks.mjs");
   const html = [renderTask({ state: "claimed", owner: "a" }), scoutRenderers["scout-task@1"].render({ schema: "scout-task", version: 1, data: { taskId: "T", title: "x", status: "delivered", priority: "high" } }, (await import("../lib/blocks.mjs")).ui)].join("");
   assert.doesNotMatch(html, /<button/);

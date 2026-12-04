@@ -5,13 +5,18 @@
 // Install (kept separate from any svb-board plugin):
 //   ln -sfn "$PWD/plugin-dist/vb-board" ~/.gemini/config/plugins/vb-board
 import { build } from "esbuild";
-import { cp, mkdir } from "node:fs/promises";
+import { access, cp, mkdir } from "node:fs/promises";
 
 const here = (p) => new URL(p, import.meta.url);
 const out = here("./plugin-dist/vb-board/");
 await mkdir(new URL("assets/", out), { recursive: true });
 await cp(here("./plugin/plugin.json"), new URL("plugin.json", out));
-await cp(here("./plugin/mcp_config.json"), new URL("mcp_config.json", out));
+// mcp_config.json is where a local install keeps its board, profile and secret wiring: copy the template
+// only when none exists (VB_PLUGIN_RESET_CONFIG=1 to overwrite it).
+const config = new URL("mcp_config.json", out);
+const hasConfig = await access(config).then(() => true, () => false);
+if (!hasConfig || process.env.VB_PLUGIN_RESET_CONFIG === "1") await cp(here("./plugin/mcp_config.json"), config);
+else console.log("plugin: kept local mcp_config.json (VB_PLUGIN_RESET_CONFIG=1 resets it from plugin/)");
 await cp(here("./plugin/assets/logo.svg"), new URL("assets/logo.svg", out));
 await cp(here("./plugin/skills"), new URL("skills", out), { recursive: true });
 await cp(here("./dist/board-view.html"), new URL("board-view.html", out));

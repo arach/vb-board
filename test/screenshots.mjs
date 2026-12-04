@@ -11,14 +11,23 @@ const PORT = 43248;
 const host = spawn(process.execPath, [`${root}dev-host.mjs`], { env: { ...process.env, VB_DEV_PORT: String(PORT) }, stdio: ["ignore", "pipe", "inherit"] });
 await new Promise((r) => host.stdout.once("data", r));
 const base = `http://127.0.0.1:${PORT}`;
+// Hold one lease as this server so the captures show "epoch N · M:SS left · yours" and the settling actions.
+const post = async (op, body) => (await fetch(`${base}/tasks/${op}`, { method: "POST", body: JSON.stringify(body) })).json();
+const ready = (await post("list", { channel: "work" })).tasks?.find((t) => t.state === "ready");
+if (ready) await post("claim", { taskId: ready.id });
 const spec = JSON.stringify({
   title: "Release ops",
   layout: "split",
   blocks: [{ type: "status-strip", channel: "work" }, { type: "task-list", channel: "work", filter: "open" }, { type: "thread-focus", messageId: "2" }, { type: "attachment-strip", channel: "general" }, { type: "feed", channel: "deploys", limit: 3 }],
 });
 const shots = [
-  ["inline-light-overview", "/?theme=light&lens=overview&channel=work&w=640", 680, 900],
   ["inline-dark-overview", "/?theme=dark&lens=overview&channel=work&w=640", 680, 900],
+  ["inline-light-overview", "/?theme=light&lens=overview&channel=work&w=640", 680, 900],
+  ["inline-dark-tasks", "/?theme=dark&lens=tasks&channel=work&w=640", 680, 900],
+  ["inline-dark-peek", "/?theme=dark&lens=tasks&channel=work&w=640", 680, 900, "line:16"],
+  ["inline-dark-560", "/?theme=dark&lens=overview&channel=work&w=560", 600, 900],
+  ["component-dark-inline", "/component?theme=dark&mode=inline&w=640", 720, 480],
+  ["component-light-inline", "/component?theme=light&mode=inline&w=640", 720, 480],
   ["pane-dark-overview", "/?theme=dark&mode=pane&w=1280&lens=overview&channel=work", 1312, 820],
   ["inline-dark-feed", "/?theme=dark&w=640", 680, 900],
   ["inline-light-feed", "/?theme=light&w=640", 680, 900],
@@ -43,9 +52,10 @@ try {
     await page.waitForSelector("body[data-ready]", { timeout: 15000 });
     await new Promise((r) => setTimeout(r, 600));
     const frame = page.frames().find((f) => f !== page.mainFrame()) || page.mainFrame();
-    await frame.waitForSelector(".vb-thread, .vb-row, .vb-tile, .vb-section, .vb-ov-strip", { timeout: 10000 }).catch(() => errors.push(`${name}: nothing rendered`));
+    await frame.waitForSelector(".vb-thread, .vb-row, .vb-line, .vb-act-row, .vb-tile, .vb-section, .vb-ov-strip, .vb-empty", { timeout: 10000 }).catch(() => errors.push(`${name}: nothing rendered`));
     if (select) {
-      await frame.click(`.vb-msg[data-thread="${select}"] .vb-text, .vb-msg[data-thread="${select}"] .vb-name`).catch((e) => errors.push(`${name}: select ${e.message}`));
+      const sel = select.startsWith("line:") ? `.vb-line[data-thread="${select.slice(5)}"] .vb-line-title` : `.vb-msg[data-thread="${select}"] .vb-text, .vb-msg[data-thread="${select}"] .vb-name`;
+      await frame.click(sel).catch((e) => errors.push(`${name}: select ${e.message}`));
       await new Promise((r) => setTimeout(r, 400));
     }
     if (!path.includes("mode=pane") && !path.startsWith("/component")) {
