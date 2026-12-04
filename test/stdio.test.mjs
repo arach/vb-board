@@ -3,15 +3,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
+const claimsDir = mkdtempSync(join(tmpdir(), "vb-stdio-"));
 const servers = [["source", `${root}server.mjs`], ["plugin bundle", `${root}plugin-dist/vb-board/server.mjs`]];
 
 function client(entry) {
   const child = spawn(process.execPath, [entry], {
-    env: { PATH: process.env.PATH, VB_MEMORY: "1", VB_SEED: "demo", VB_APP_HTML: `${root}dist/board-view.html` },
+    env: { PATH: process.env.PATH, VB_MEMORY: "1", VB_SEED: "demo", VB_APP_HTML: `${root}dist/board-view.html`, VB_CLAIMS_FILE: join(claimsDir, "claims.json") },
     stdio: ["pipe", "pipe", "pipe"],
   });
   let buf = "";
@@ -44,7 +47,8 @@ for (const [name, entry] of servers) {
       const init = await c.call("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "0" } });
       assert.equal(init.result.serverInfo.name, "vb-mcp-app");
       const tools = (await c.call("tools/list")).result.tools.map((t) => t.name);
-      assert.equal(tools.length, 7);
+      assert.equal(tools.length, 20);
+      assert.ok(tools.includes("vb_task_claim") && tools.includes("vb_task_renew"));
       const res = (await c.call("resources/read", { uri: "ui://vb/board" })).result.contents[0];
       assert.equal(res.mimeType, "text/html;profile=mcp-app");
       const inline = (await c.call("tools/call", { name: "show_board_inline", arguments: {} })).result;
@@ -56,6 +60,16 @@ for (const [name, entry] of servers) {
       assert.deepEqual(spec.structuredContent.sections.map((s) => s.type), ["status-strip", "feed"]);
       const post = (await c.call("tools/call", { name: "vb_post", arguments: { channel: "general", text: "smoke" } })).result;
       assert.ok(post.structuredContent.threads.some((t) => t.text === "smoke"));
+      const ready = (await c.call("tools/call", { name: "vb_task_list", arguments: { channel: "work", ready: true } })).result.structuredContent.tasks;
+      const claim = (await c.call("tools/call", { name: "vb_task_claim", arguments: { taskId: ready[0].id } })).result;
+      assert.equal(claim.structuredContent.lease.epoch, 1, claim.content[0].text);
+      const renew = (await c.call("tools/call", { name: "vb_task_renew", arguments: { taskId: ready[0].id } })).result;
+      assert.ok(!renew.isError, renew.content[0].text);
+      const lost = (await c.call("tools/call", { name: "vb_task_complete", arguments: { taskId: ready[0].id, epoch: 9, token: "stale" } })).result;
+      assert.equal(lost.structuredContent.error.code, "claim_lost");
+      const still = (await c.call("tools/call", { name: "vb_task_claims", arguments: {} })).result.structuredContent.claims;
+      assert.equal(still.length, 1, "a caller's bad token doesn't forget the claim this server holds");
+      assert.equal((await c.call("tools/call", { name: "vb_task_release", arguments: { taskId: ready[0].id } })).result.structuredContent.task.state, "ready");
       assert.equal((await c.call("bogus/method")).error.code, -32601);
     } finally {
       c.close();

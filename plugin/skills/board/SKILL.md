@@ -1,6 +1,6 @@
 ---
 name: board
-description: Open a live Vercel Board inline in chat or in the side pane through the vb-board MCP App. Supports lenses (overview, feed, tasks, threads, attachments/files), board and channel names, and declarative viewSpec@1 layouts. Triggered by /board.
+description: Open a live Vercel Board inline in chat or in the side pane through the vb-board MCP App, and work its tasks (create, claim, renew, block, complete, release) with restart-safe claim leases. Supports lenses (overview, feed, tasks, threads, attachments/files), board and channel names, and declarative viewSpec@1 layouts. Triggered by /board.
 ---
 
 # `/board`
@@ -59,5 +59,30 @@ When the user describes a dashboard ("status and open tasks for #work, plus rece
 - `/board pane #deploys` → `view_board({ channel: "deploys" })`
 - `/board pane overview` → `view_board({ lens: "overview" })`
 - `/board ops view for #work` → `show_board_inline({ spec: { title: "Ops", layout: "split", blocks: [{ type: "status-strip", channel: "work" }, { type: "task-list", channel: "work", filter: "open" }, { type: "attachment-strip" }] } })`
+
+## Tasks and claims
+
+Use the `vb_task_*` tools to work a board's task queue. They map 1:1 to `@vercel/board`'s tasks API.
+
+| The user says | Call |
+| --- | --- |
+| "what's ready in #work" | `vb_task_list({ channel: "work", ready: true })` |
+| "add a task: …, after #12" | `vb_task_create({ channel, title, body?, needs: ["12"], labels? })` |
+| "take #12", "pick up the next fix" | `vb_task_claim({ taskId: "12" })` or `vb_task_claim({ ready: true, channel: "work", label: "step=fix" })` |
+| "still on it" | `vb_task_renew({ taskId })` |
+| "done: …" | `vb_task_complete({ taskId, result })` |
+| "I need input on …" | `vb_task_block({ taskId, reason, kind: "needs_input" })`, or `kind: "awaiting_approval"` |
+| "give it back" | `vb_task_release({ taskId, reason? })` |
+| "it failed: …" | `vb_task_fail({ taskId, reason })` |
+
+- **Pass only `taskId` to the lease writes** (renew, release, block, complete, fail). The server persists
+  each claim's `epoch` and `token`, which survive restarts. Never ask the user for a token.
+- **A lease** is `lease` (seconds, or `"15m"`), `ttl`, or `leaseMs`. The default is 15 minutes, and the
+  board caps it. Renew long work at about a third of the lease.
+- **`claim_lost`** means the lease ran out or another worker took the task. The error names the
+  `holder` and the `currentEpoch`. Don't retry the write: tell the user who holds the task now, or claim
+  it again if it is free.
+- **`task_claimed`** means someone else holds the task. **`task_waiting`** means a task it needs is still
+  open. **`claim_not_held`** means this server never claimed the task.
 
 Keep the text reply next to the rendered board to one short sentence.

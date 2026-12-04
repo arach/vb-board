@@ -21,6 +21,10 @@
  * Actions: { type: "switch", board?, channel?, lens? } · { type: "refresh" } · { type: "thread", messageId }
  *          { type: "post", channel, text } · { type: "reply", messageId, text } · { type: "react", messageId, emoji, remove }
  *          { type: "open-link", url } · { type: "lens", lens } (local; no fetch needed)
+ *          { type: "task", op: "claim"|"renew"|"block"|"unblock"|"complete"|"release"|"fail"|"reopen", taskId, reason?, kind?, result? }
+ *          { type: "task-create", channel, title, body?, needs? }
+ * Task actions render only when the view says the server has task tools (view.taskTools). Settling
+ * actions (Renew, Block, Complete, Release) show for leases this server holds (view.claims).
  * An onAction that returns a View re-renders with it; one that returns { thread } fills that thread in.
  */
 import { blocks as sharedBlocks, esc, renderTask, TASK_LABEL, TASK_TONE, OPEN_TASK_STATES, ui as kit, actorName } from "../lib/blocks.mjs";
@@ -81,6 +85,15 @@ function rich(text) {
     .join("");
 }
 
+/** Lease left, as a clock: "14:52 left", "0:07 left", or "lapsed". */
+function leaseLeft(until, now = Date.now()) {
+  const ms = Date.parse(until) - now;
+  if (!Number.isFinite(ms)) return "";
+  if (ms <= 0) return "lapsed";
+  const s = Math.ceil(ms / 1000);
+  return `${s >= 3600 ? `${Math.floor(s / 3600)}h ${pad(Math.floor((s % 3600) / 60))}m` : `${Math.floor(s / 60)}:${pad(s % 60)}`} left`;
+}
+
 const fileKind = (a) => (String(a.type).startsWith("image/") ? "image" : "file");
 const fileExt = (a) => (String(a.name).match(/\.([a-z0-9]{1,4})$/i)?.[1] || String(a.type).split("/")[1] || "file").slice(0, 4);
 
@@ -106,6 +119,9 @@ export function mountBoardView(el, options = {}) {
     width: "mid",
     threadCache: new Map(),
     expanded: new Set(), // threads showing every reply
+    taskForm: null, // { id, op, kind } an inline reason/result field under a task
+    taskDraft: "",
+    newTask: null, // { title, needs } while the New task composer is open
   };
 
   const root = document.createElement("div");
@@ -179,7 +195,7 @@ export function mountBoardView(el, options = {}) {
       }
       return out;
     } catch (e) {
-      toast(e?.message || "Something went wrong");
+      toast(e?.message || "Something went wrong", 5200);
       throw e;
     } finally {
       st.busy = false;
@@ -234,12 +250,12 @@ export function mountBoardView(el, options = {}) {
   }
 
   let toastTimer;
-  function toast(msg) {
+  function toast(msg, ms = 2400) {
     const t = $("toast");
     t.textContent = msg;
     t.dataset.show = "true";
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (t.dataset.show = "false"), 2400);
+    toastTimer = setTimeout(() => (t.dataset.show = "false"), ms);
   }
 
   /* ── Render: pieces ──────────────────────────────────────────────────── */
@@ -277,9 +293,81 @@ export function mountBoardView(el, options = {}) {
       text +
       blockHtml(m) +
       (m.task ? renderTask(m.task, { id: m.id, at: m.createdAt }) : "") +
+      (isRoot && m.task ? taskBar(m) : "") +
       files(m) +
       reactions(m) +
       `</div>${actions}</article>`
+    );
+  }
+
+  /* ── Tasks: lease line + quiet text actions ─────────────────────────── */
+
+  const canTask = () => canWrite() && Boolean(st.view?.taskTools);
+  const heldHere = (id) => (st.view?.claims || []).find((c) => String(c.taskId) === String(id));
+  const leaseMeta = (task, id) => {
+    if (task?.state !== "claimed" || !task.claim) return "";
+    const held = heldHere(id);
+    // Yours only while your epoch is the board's: a lapsed or superseded claim says so, quietly.
+    const mine = held && !held.expired && (task.epoch == null || held.epoch === task.epoch);
+    return (
+      `<span class="vb-lease"${mine ? ` data-mine="true"` : ""} title="held by ${esc(task.claim.actor)}">` +
+      `<span>epoch ${esc(task.epoch ?? held?.epoch ?? "")}</span><span class="vb-sep">·</span>` +
+      `<span data-until="${esc(task.claim.until)}">${esc(leaseLeft(task.claim.until))}</span>` +
+      (mine ? `<span class="vb-sep">·</span><span>yours</span>` : held ? `<span class="vb-sep">·</span><span class="vb-lease-stale">your epoch ${esc(held.epoch)} lapsed</span>` : "") +
+      `</span>`
+    );
+  };
+  function taskActions(m) {
+    const t = m.task;
+    const mine = heldHere(m.id);
+    const a = (op, label, tone = "") => `<button type="button" class="vb-taskact" data-act="task" data-op="${op}" data-id="${esc(m.id)}"${tone ? ` data-tone="${tone}"` : ""}>${label}</button>`;
+    if (t.state === "ready") return [a("claim", "Claim")];
+    if (t.state === "claimed" && mine) return [a("renew", "Renew"), a("block", "Block", "bad"), a("complete", "Complete", "ok"), a("release", "Release")];
+    if (t.state === "claimed") return Date.parse(t.claim?.until) <= Date.now() ? [a("claim", "Claim")] : []; // another's live lease: nothing to offer until it lapses
+    if (t.state === "blocked") return [a("unblock", "Unblock")];
+    if (t.state === "failed") return [a("reopen", "Reopen")];
+    return [];
+  }
+  function taskBar(m) {
+    if (!canTask() || m.task.source === "block") return "";
+    const acts = taskActions(m);
+    const lease = leaseMeta(m.task, m.id);
+    const form = st.taskForm?.id === m.id ? taskForm(m) : "";
+    if (!acts.length && !lease && !form) return "";
+    return (
+      `<div class="vb-taskbar" data-task="${esc(m.id)}">${lease}<span class="vb-spacer"></span>${acts.join('<span class="vb-sep">·</span>')}</div>` + form
+    );
+  }
+  function taskForm(m) {
+    const f = st.taskForm;
+    const ph = { block: "What does it need?", complete: "Result (optional)", release: "Why (optional)" }[f.op] || "Reason";
+    const kinds =
+      f.op === "block"
+        ? `<span class="vb-taskkinds">${[
+            ["needs_input", "needs input"],
+            ["awaiting_approval", "approval"],
+          ]
+            .map(([k, l]) => `<button type="button" class="vb-taskact" data-act="task-kind" data-kind="${k}" aria-pressed="${(f.kind || "needs_input") === k}">${l}</button>`)
+            .join('<span class="vb-sep">/</span>')}</span>`
+        : "";
+    const verb = { block: "Block", complete: "Complete", release: "Release" }[f.op] || "OK";
+    return (
+      `<form class="vb-taskform" data-form="task" data-id="${esc(m.id)}" data-op="${esc(f.op)}" autocomplete="off">` +
+      `<input name="taskreason" value="${esc(st.taskDraft)}" placeholder="${esc(ph)}" aria-label="${esc(ph)}">${kinds}` +
+      `<button type="button" data-act="form-submit" class="vb-taskact" data-tone="${f.op === "complete" ? "ok" : f.op === "block" ? "bad" : ""}">${verb}</button>` +
+      `<button type="button" class="vb-taskact" data-act="task-cancel">Cancel</button></form>`
+    );
+  }
+  function newTaskComposer() {
+    if (!canTask()) return "";
+    const n = st.newTask;
+    if (!n) return `<div class="vb-newtask"><button type="button" class="vb-taskact" data-act="new-task">New task</button><span class="vb-newtask-hint">in #${esc(st.view.channel)}</span></div>`;
+    return (
+      `<form class="vb-newtask vb-newtask-open" data-form="new-task" autocomplete="off">` +
+      `<input name="ntitle" value="${esc(n.title)}" placeholder="New task in #${esc(st.view.channel)}" aria-label="Task title">` +
+      `<input name="nneeds" class="vb-newtask-needs" value="${esc(n.needs)}" placeholder="needs #id" aria-label="Needs (task IDs)">` +
+      `<button type="button" data-act="form-submit" class="vb-taskact" ${n.title.trim() ? "" : "disabled"}>Create</button>` +
+      `<button type="button" class="vb-taskact" data-act="new-task-cancel">Cancel</button></form>`
     );
   }
 
@@ -307,7 +395,7 @@ export function mountBoardView(el, options = {}) {
     return (
       `<div class="vb-row" role="button" tabindex="0" data-act="select" data-thread="${esc(t.id)}" data-selected="${st.selected === t.id}">` +
       `<span${tone ? ` data-tone="${tone}"` : ""}><i class="vb-dot"></i></span>` +
-      `<span><span class="vb-row-title">${esc(firstLine(t.text) || (t.blocks?.[0] ? registry.summarize(t.blocks[0]) : "(no text)"))}</span><span class="vb-row-meta">${esc(meta.join(" · "))}</span></span>` +
+      `<span><span class="vb-row-title">${esc(firstLine(t.text) || (t.blocks?.[0] ? registry.summarize(t.blocks[0]) : "(no text)"))}</span><span class="vb-row-meta">${esc(meta.join(" · "))}${t.task?.state === "claimed" && t.task.claim ? ` · #${esc(t.task.epoch ?? "")} · <span data-until="${esc(t.task.claim.until)}">${esc(leaseLeft(t.task.claim.until))}</span>` : ""}</span></span>` +
       `<span class="vb-row-side">${esc(side || ago(t.lastAt || t.createdAt))}</span>` +
       (open ? `<div class="vb-row-open">${thread(t, { full: true })}</div>` : "") +
       `</div>`
@@ -344,6 +432,9 @@ export function mountBoardView(el, options = {}) {
     return thread(t);
   }
   function taskLanes(list) {
+    return newTaskComposer() + taskLaneGroups(list);
+  }
+  function taskLaneGroups(list) {
     if (!list.length) return `<div class="vb-empty">No tasks in #${esc(st.view.channel)}. Tasks are threads the board keeps a state for: <span class="vb-mono">vb tasks create ${esc(st.view.channel)} "…"</span></div>`;
     const lane = (t) => (OPEN_TASK_STATES.has(t.task.state) ? t.task.state : "done");
     return LANES.map(([id, label]) => {
@@ -564,7 +655,7 @@ export function mountBoardView(el, options = {}) {
     const focused = f.contains(document.activeElement);
     f.innerHTML =
       (st.replyTo ? `<div class="vb-replying">Replying to <b>${esc(st.replyTo.author)}</b> · #${esc(st.replyTo.id)}<button type="button" data-act="cancel-reply" title="Cancel reply">${icon("close")}</button></div>` : "") +
-      `<div class="vb-compose"><textarea rows="1" name="text" placeholder="${st.replyTo ? "Reply in thread…" : `Message # ${esc(v.channel)}…`}" aria-label="Message">${esc(st.draft)}</textarea><button class="vb-send" type="submit" ${st.draft.trim() ? "" : "disabled"}>Send</button></div>`;
+      `<div class="vb-compose"><textarea rows="1" name="text" placeholder="${st.replyTo ? "Reply in thread…" : `Message # ${esc(v.channel)}…`}" aria-label="Message">${esc(st.draft)}</textarea><button class="vb-send" type="button" data-act="form-submit" ${st.draft.trim() ? "" : "disabled"}>Send</button></div>`;
     if (focused) {
       const ta = f.querySelector("textarea");
       ta.focus();
@@ -599,6 +690,8 @@ export function mountBoardView(el, options = {}) {
   }
 
   function render() {
+    const active = root.contains(document.activeElement) ? document.activeElement : null;
+    const refocus = active && ["taskreason", "ntitle", "nneeds"].includes(active.name) ? { name: active.name, pos: active.selectionStart } : null;
     renderTop();
     renderChans();
     renderHead();
@@ -607,6 +700,31 @@ export function mountBoardView(el, options = {}) {
     renderComposer();
     renderStatus();
     renderMenu();
+    if (refocus) {
+      const inp = root.querySelector(`input[name="${refocus.name}"]`);
+      if (inp) {
+        inp.focus();
+        inp.setSelectionRange?.(refocus.pos ?? inp.value.length, refocus.pos ?? inp.value.length);
+      }
+    }
+  }
+
+  /* Lease clocks tick in place: only text nodes change, nothing re-renders. */
+  const clock = setInterval(() => {
+    for (const n of root.querySelectorAll("[data-until]")) {
+      const next = leaseLeft(n.dataset.until);
+      if (n.textContent !== next) n.textContent = next;
+    }
+  }, 1000);
+
+  async function taskAct(action, done) {
+    try {
+      const out = await act(action);
+      toast(done(out));
+      return out;
+    } catch {
+      return null;
+    }
   }
 
   /* ── Events ──────────────────────────────────────────────────────────── */
@@ -651,7 +769,7 @@ export function mountBoardView(el, options = {}) {
         st.showAll = true;
         return renderList();
       case "select":
-        if (e.target.closest(".vb-actions, .vb-react, button:not([data-act='select']), a")) return;
+        if (e.target.closest(".vb-actions, .vb-react, .vb-taskbar, .vb-taskform, .vb-newtask, button:not([data-act='select']), a, input")) return;
         return select(t.dataset.thread);
       case "expand": {
         const id = t.dataset.id;
@@ -680,6 +798,38 @@ export function mountBoardView(el, options = {}) {
       case "close-insp":
         st.selected = null;
         return render();
+      case "task": {
+        if (!canTask()) return;
+        const op = t.dataset.op;
+        const id = t.dataset.id;
+        if (op === "block" || op === "complete" || op === "release") {
+          st.taskForm = st.taskForm?.id === id && st.taskForm.op === op ? null : { id, op, kind: "needs_input" };
+          st.taskDraft = "";
+          render();
+          root.querySelector('input[name="taskreason"]')?.focus();
+          return;
+        }
+        const label = { claim: "Claimed", renew: "Renewed", unblock: "Unblocked", reopen: "Reopened" }[op] || op;
+        return taskAct({ type: "task", op, taskId: id }, (out) => `${label} #${id}${out?.lease?.epoch ? ` · epoch ${out.lease.epoch}` : ""}`);
+      }
+      case "task-kind":
+        if (st.taskForm) st.taskForm.kind = t.dataset.kind;
+        return render();
+      case "task-cancel":
+        st.taskForm = null;
+        st.taskDraft = "";
+        return render();
+      case "new-task":
+        st.newTask = { title: "", needs: "" };
+        render();
+        root.querySelector('input[name="ntitle"]')?.focus();
+        return;
+      case "new-task-cancel":
+        st.newTask = null;
+        return render();
+      case "form-submit":
+        if (t.disabled) return;
+        return submitForm(t.closest("form"));
     }
   }
 
@@ -688,17 +838,40 @@ export function mountBoardView(el, options = {}) {
       e.preventDefault();
       select(e.target.dataset.thread);
     }
+    if (e.key === "Escape" && (st.taskForm || st.newTask) && e.target.closest?.(".vb-taskform, .vb-newtask")) {
+      st.taskForm = null;
+      st.newTask = null;
+      render();
+      return;
+    }
     if (e.key === "Escape" && st.menu) {
       st.menu = false;
       renderMenu();
       renderTop();
     }
+    // Sandboxed MCP App frames often lack allow-forms, so no form submits natively: Enter and the
+    // submit buttons call submitForm() directly.
     if (e.target.name === "text" && e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
-      $("composer").requestSubmit?.();
+      submitForm($("composer"));
+    }
+    if (["taskreason", "ntitle", "nneeds"].includes(e.target.name) && e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
+      submitForm(e.target.form);
     }
   }
   function onInput(e) {
+    if (e.target.name === "taskreason") {
+      st.taskDraft = e.target.value;
+      return;
+    }
+    if (e.target.name === "ntitle" || e.target.name === "nneeds") {
+      if (!st.newTask) return;
+      st.newTask[e.target.name === "ntitle" ? "title" : "needs"] = e.target.value;
+      const b = e.target.form?.querySelector('[data-act="form-submit"]');
+      if (b) b.disabled = !st.newTask.title.trim();
+      return;
+    }
     if (e.target.name !== "text") return;
     st.draft = e.target.value;
     const send = $("composer").querySelector(".vb-send");
@@ -706,8 +879,12 @@ export function mountBoardView(el, options = {}) {
     e.target.style.height = "auto";
     e.target.style.height = `${Math.min(140, e.target.scrollHeight)}px`;
   }
+  const submitForm = (form) => form && onSubmit({ preventDefault() {}, target: form });
   async function onSubmit(e) {
     e.preventDefault();
+    const form = e.target.dataset?.form;
+    if (form === "task") return submitTaskForm(e.target);
+    if (form === "new-task") return submitNewTask();
     const text = st.draft.trim();
     if (!text || !canWrite()) return;
     const v = st.view;
@@ -724,6 +901,32 @@ export function mountBoardView(el, options = {}) {
       st.draft = prevDraft;
       st.replyTo = prevReply;
       renderComposer();
+    }
+  }
+
+  async function submitTaskForm(f) {
+    const { id, op } = f.dataset;
+    const text = st.taskDraft.trim();
+    if (op === "block" && !text) return f.querySelector("input")?.focus();
+    const action = { type: "task", op, taskId: id };
+    if (op === "block") Object.assign(action, { reason: text, kind: st.taskForm?.kind || "needs_input" });
+    if (op === "complete" && text) action.result = text;
+    if (op === "release" && text) action.reason = text;
+    st.taskForm = null;
+    st.taskDraft = "";
+    const out = await taskAct(action, () => `${{ block: "Blocked", complete: "Completed", release: "Released" }[op]} #${id}`);
+    // A failed write leaves the form closed: the toast says why, and a lost claim has nothing left to settle.
+    if (!out) render();
+  }
+  async function submitNewTask() {
+    const n = st.newTask;
+    if (!n?.title.trim()) return;
+    const needs = String(n.needs || "").split(/[\s,]+/).map((x) => x.replace(/^#/, "")).filter(Boolean);
+    st.newTask = null;
+    const out = await taskAct({ type: "task-create", channel: st.view.channel, title: n.title.trim(), ...(needs.length ? { needs } : {}) }, () => "Task created");
+    if (!out) {
+      st.newTask = n;
+      render();
     }
   }
 
@@ -772,6 +975,7 @@ export function mountBoardView(el, options = {}) {
     },
     toast,
     destroy() {
+      clearInterval(clock);
       ro?.disconnect();
       mql?.removeEventListener?.("change", onScheme);
       root.remove();

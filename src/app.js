@@ -3,6 +3,8 @@
  *
  * Host -> view: tool input/result for show_board_inline / view_board, theme, container size.
  * View -> server (app-only tools): vb_feed (switch/refresh), vb_thread, vb_post, vb_react, vb_watch.
+ * Task actions call the vb_task_* tools (claim, renew, block, unblock, complete, release, reopen,
+ * create), then refetch the view. A claim_lost answer surfaces as the toast's text.
  * Live: probe vb_watch every watch.intervalMs and refetch only when the token changes.
  */
 import { App, applyDocumentTheme, applyHostStyleVariables } from "@modelcontextprotocol/ext-apps";
@@ -26,8 +28,33 @@ const view = mountBoardView(document.getElementById("root"), {
 
 async function call(name, args) {
   const res = await app.callServerTool({ name, arguments: stripUndefined(args) });
-  if (res?.isError) throw new Error(res.content?.[0]?.text || `${name} failed`);
+  if (res?.isError) throw Object.assign(new Error(errorText(res.structuredContent?.error) || res.content?.[0]?.text || `${name} failed`), { info: res.structuredContent?.error });
   return res.structuredContent;
+}
+
+/** A short line for the toast; the full message stays in the tool result. */
+function errorText(e) {
+  if (!e) return "";
+  const who = (id) => String(id || "").split(/[:+]/).pop();
+  if (e.code === "claim_lost") return `Claim lost on #${e.taskId}: epoch ${e.epoch ?? "?"} is over${e.holder ? `, ${who(e.holder)} holds epoch ${e.currentEpoch}` : e.state ? `, task is ${e.state}` : ""}`;
+  if (e.code === "claim_not_held") return `No claim held on #${e.taskId}`;
+  return e.message;
+}
+
+const TASK_OPS = new Set(["claim", "renew", "block", "unblock", "complete", "release", "fail", "reopen", "cancel"]);
+/** A task tool, then the view again: the answer's lease shows in the refreshed view. */
+async function task(name, args) {
+  let out;
+  try {
+    out = await call(name, { board: request.board, ...args });
+  } catch (e) {
+    // The board's answer may have changed what's true (a lost claim, a task someone else took): refetch, then say why.
+    await call("vb_feed", { ...request, lens: view.state.lens }).then((v) => view.update(accept(v))).catch(() => {});
+    throw e;
+  }
+  const v = await call("vb_feed", { ...request, lens: view.state.lens });
+  accept(v);
+  return Object.assign(v, { lease: out.lease, taskResult: out });
 }
 const stripUndefined = (o) => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v !== undefined && v !== ""));
 
@@ -50,6 +77,11 @@ async function onAction(a) {
       return accept(await call("vb_post", { ...base, channel: current?.channel, messageId: a.messageId, text: a.text }));
     case "react":
       return accept(await call("vb_react", { ...base, channel: current?.channel, messageId: a.messageId, emoji: a.emoji, remove: a.remove }));
+    case "task":
+      if (!TASK_OPS.has(a.op)) return;
+      return task(`vb_task_${a.op}`, { taskId: a.taskId, reason: a.reason, kind: a.kind, result: a.result });
+    case "task-create":
+      return task("vb_task_create", { channel: a.channel || current?.channel, title: a.title, body: a.body, needs: a.needs });
     case "open-link":
       if (app.getHostCapabilities()?.openLinks) await app.openLink({ url: a.url });
       return;

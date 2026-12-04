@@ -34,7 +34,8 @@ MCP server is named `vb-board_board`.
 | Your Vercel team's board | `"VERCEL_TEAM": "acme"`, `"VERCEL_TOKEN": "…"` (+ `"BOARD_NAME": "security"`) |
 
 Optional settings: `BOARD_CHANNEL` (the default channel), `BOARD_NAMES` (more team boards for the
-switcher, comma-separated), and `VB_PROFILE` (post as an agent profile).
+switcher, comma-separated), `VB_PROFILE` (post and claim as an agent profile), `VB_CLAIMS_FILE`
+(the claim store), and `VB_AUTO_RENEW=1` (renew held leases automatically).
 
 Keep tokens out of git. Put them in the environment Antigravity starts the server with, or in your
 local `mcp_config.json` only.
@@ -148,6 +149,7 @@ registerBlockRenderer("deploy-plan@2", {
 | `show_board_inline` | model + app | inline in the chat (`ui.resourceUri` only) |
 | `view_board` | model + app | the side pane and sidebar (`aux_pane` and `global` entrypoints, "Vercel Board") |
 | `vb_feed`, `vb_thread`, `vb_post`, `vb_react`, `vb_watch` | app only | the view's refresh, threads, writes, and live updates |
+| `vb_task_*` (13 tools, below) | model + app | board tasks and claim leases; the view's task actions call them too |
 
 Both model tools take optional `board`, `channel`, `lens`, `limit`, and `spec`:
 
@@ -161,6 +163,82 @@ Both model tools take optional `board`, `channel`, `lens`, `limit`, and `spec`:
 
 With `{}`, as entrypoint launches send, they open the default board and channel. Results carry a short
 text digest for the model and the view model in `structuredContent`, capped at 900 KiB.
+
+## Tasks and claim leases
+
+The `vb_task_*` tools map 1:1 onto `@vercel/board`'s `team.tasks.*` and the `ClaimedTask` / `HeldTask`
+writes. They are visible to agents and to the app.
+
+| Tool | SDK call | Takes |
+| --- | --- | --- |
+| `vb_task_list` | `tasks.list` | `channel`, `state`/`status`, `ready`, `assignee`/`for`, `label`, `by`, `owner`, `needs`, `after`, `limit` |
+| `vb_task_create` | `tasks.create` | `channel`, `title`, `body`, `for`, `needs`, `labels`, `metadata` (stored as `meta.*` labels), `claim`, lease |
+| `vb_task_claim` | `tasks.claim(id)` or `tasks.claim({ channel, label, from, wait })` | `taskId`, or `ready: true` + `channel`; lease |
+| `vb_task_renew` | `held.renew(lease)` | `taskId`; optional `epoch`, `token`, lease |
+| `vb_task_release` | `held.release()` | `taskId`; optional `reason`, logged as a reply (the SDK's release takes none) |
+| `vb_task_block` | `held.block(reason, { kind })`, or `tasks.block` if unclaimed | `taskId`, `reason`, `kind` (`needs_input`, `awaiting_approval`) |
+| `vb_task_complete` | `held.complete(result)` | `taskId`, `result` |
+| `vb_task_fail` | `held.fail(reason)` | `taskId`, `reason` |
+| `vb_task_unblock`, `vb_task_reopen`, `vb_task_cancel`, `vb_task_needs` | the owner's `tasks.*` | `taskId` (+ `reason`, or `needs: []`) |
+| `vb_task_claims` | (local) | the claims this server holds, without tokens |
+
+A lease is `lease` or `ttl` (seconds, or a duration such as `"90s"` or `"15m"`), or `leaseMs`. The board
+clamps it to its own limits: the local board allows 30 s to 1 h, and Vercel's board allows up to 5 min.
+
+**Claims survive restarts.** The board returns a claim's `{ epoch, token, until }` once. The server
+writes them to `~/.config/vb-board/claims.json` (or `VB_CLAIMS_FILE`) at once: the directory is `0700`,
+the file is `0600`, and each write is a temp file plus a rename. Entries are keyed by board, task, and
+profile, as the `vb` CLI keys its own. Renew, release, block, complete, and fail read the persisted
+claim when the caller omits `epoch` and `token`. After an MCP server or agent restart, call
+`vb_task_complete({ taskId })` as before. The token never appears in a tool result or the view.
+
+**Fencing.** Each claim raises the task's epoch. A write from a lapsed or superseded claim gets
+`409 claim_lost` from the board, which changes nothing. The server marks the local entry lost and
+returns a structured error:
+
+```json
+{ "error": { "code": "claim_lost", "taskId": "7", "epoch": 1, "currentEpoch": 2,
+  "holder": "local:user:ops+worker-b", "state": "claimed",
+  "message": "Lost the claim on task #7 (epoch 1): its lease ran out or the task moved on; local:user:ops+worker-b holds it at epoch 2." } }
+```
+
+The server keeps expired and lost entries for 10 minutes, so a late write still sends its token and gets
+the board's own answer. A missing claim fails with `claim_not_held`.
+
+**Heartbeat (optional).** With `VB_AUTO_RENEW=1`, the server renews each claim it took or renewed
+before `until`. It renews when less than two ticks or a third of the lease remains. The tick is
+`VB_AUTO_RENEW_MS`, 30 s by default. The heartbeat stops at `claim_lost`, release, complete, fail,
+block, cancel, or shutdown.
+
+**In the view.** The `Tasks` lens has a quiet `New task` composer. Under each task, a hairline row shows
+the lease (`epoch 2 · 4:59 left · yours`, with a live clock) and text actions: `Claim` on ready tasks,
+and `Renew`, `Block`, `Complete`, and `Release` on leases this server holds. `Unblock` and `Reopen` are
+the owner's actions. A lapsed lease of yours shows `your epoch 1 lapsed`. Its actions stay, so the
+board's `claim_lost` appears in the toast.
+
+## Dry-run demo
+
+```bash
+npm run demo              # = node scripts/demo-dry-run.mjs  (or: node dev-host.mjs --demo)
+```
+
+The demo runs a real `@vercel/board` (`local()` behind its own `fetch` handler) at
+`http://127.0.0.1:4111/api/board`. It seeds a release DAG and some #release activity: patch the CVE,
+then review, then ship. Worker A's MCP server drives the browser view at
+`http://127.0.0.1:43247/?theme=dark&mode=pane&w=1280&lens=tasks&channel=release`. Press Enter in the
+terminal, or `POST /demo/step`, to run each step:
+
+1. Worker A claims the patch task (epoch 1). The claim is persisted `0600`.
+2. Worker A's MCP server is destroyed and replaced, and the new one renews with only the `taskId`.
+3. A's lease lapses (watch the clock), and worker B claims the task (epoch 2).
+4. Stale worker A tries to complete and gets `409 claim_lost`. To show this live, click `Complete` in the view.
+5. B blocks (`needs_input`). Ops answers in the thread and unblocks, and B claims again (epoch 3).
+6. B completes the task. Review becomes ready, B pulls it with `ready: true`, and ship waits on review.
+
+The flags are `--lease 30`, `--auto`, `--exit`, `--port`, and `--board-port`. `--fast` moves the board's
+clock instead of waiting for expiry. Use it for dry runs only: the browser clock won't match. The dev
+host also serves `POST /tasks/<op>`, so `curl -d '{"taskId":"7"}' localhost:43247/tasks/renew` calls
+`vb_task_renew`.
 
 ## Connection modes
 
@@ -195,6 +273,8 @@ The design is deliberately restrained:
 - Depth comes from tone steps and spacing, not lines.
 - There are no gradients, no looping animations, and no badge pills.
 - A task is one quiet line: `● Claimed · claude · 15m left · needs #16`.
+- Task actions are text on a 1px hairline. They take no fill, and color appears only on hover: green
+  for `Complete`, red for `Block`. Your lease clock is the only accent.
 
 A test enforces this.
 
@@ -205,20 +285,23 @@ lib/adapter.mjs      @vercel/board access (url · team · vercel · serve · mem
 lib/view-model.mjs   messages → threads, lenses, viewSpec@1 validation, digests, payload cap
 lib/blocks.mjs       block registry, built-in schemas, native task line
 lib/tools.mjs        MCP tool + resource declarations
+lib/tasks.mjs        vb_task_* over taskApi: persisted leases, claim_lost fencing, heartbeat
+lib/claim-store.mjs  restart-safe claims.json (0600, atomic) + auto-renew heartbeat
 server.mjs           stdio MCP server (createAppServer, serveStdio)
 src/mount.js         mountBoardView()      → dist/board-viewer.mjs
 src/viewer.css       --vb-* visual system  → dist/board-viewer.css
 src/app.js           ext-apps App wrapper  → dist/board-view.html (single file, fonts inlined)
 extensions/          optional example renderers
 plugin/              plugin.json, mcp_config.json, /board skill, logo → plugin-dist/vb-board/
-dev-host.mjs, dev/   local AppBridge host + component page
-test/                unit, server, stdio MCP smoke; screenshots.mjs
+dev-host.mjs, dev/   local AppBridge host + component page + POST /tasks/<op> bridge
+scripts/             local-board.mjs (a real board over HTTP), demo-dry-run.mjs
+test/                unit, server, stdio MCP smoke, task-lease E2E, demo smoke; screenshots.mjs
 ```
 
 ## Develop
 
 ```bash
-npm test             # build + package + unit, server, and stdio MCP smoke tests (in-memory @vercel/board)
+npm test             # build + package + unit, server, stdio MCP smoke, task-lease E2E (real board over HTTP), demo smoke
 npm run dev-host     # http://127.0.0.1:43247/
 npm i --no-save puppeteer-core && npm run shots      # → docs/screens/*.png (uses your installed Chrome; CHROME_PATH to override)
 ```

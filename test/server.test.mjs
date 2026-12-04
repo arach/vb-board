@@ -19,7 +19,13 @@ test("initialize declares tools + resources", async () => {
 test("tool _meta: inline has no entrypoints; view_board has aux_pane + global 'Vercel Board'; app-only tools hidden", async () => {
   const { tools } = (await rpc("tools/list")).result;
   const by = Object.fromEntries(tools.map((t) => [t.name, t]));
-  assert.deepEqual(Object.keys(by).sort(), ["show_board_inline", "vb_feed", "vb_post", "vb_react", "vb_thread", "vb_watch", "view_board"]);
+  const taskTools = ["vb_task_block", "vb_task_cancel", "vb_task_claim", "vb_task_claims", "vb_task_complete", "vb_task_create", "vb_task_fail", "vb_task_list", "vb_task_needs", "vb_task_reopen", "vb_task_release", "vb_task_renew", "vb_task_unblock"];
+  assert.deepEqual(Object.keys(by).sort(), ["show_board_inline", "vb_feed", "vb_post", "vb_react", ...taskTools, "vb_thread", "vb_watch", "view_board"].sort());
+  // Task tools are for agents and the app alike: no app-only visibility, and lease writes take only taskId.
+  for (const n of taskTools) assert.equal(by[n]._meta?.ui?.visibility, undefined, n);
+  for (const n of ["vb_task_renew", "vb_task_release", "vb_task_complete"]) assert.deepEqual(by[n].inputSchema.required, ["taskId"], n);
+  assert.ok(by.vb_task_claim.inputSchema.properties.ready && by.vb_task_claim.inputSchema.properties.leaseMs && by.vb_task_claim.inputSchema.properties.ttl);
+  assert.deepEqual(by.vb_task_block.inputSchema.required, ["taskId", "reason"]);
   assert.equal(by.show_board_inline._meta.ui.resourceUri, "ui://vb/board");
   assert.equal(by.show_board_inline._meta["com.google.antigravity/ui"], undefined);
   assert.deepEqual(by.view_board._meta["com.google.antigravity/ui"].entrypoints, [{ type: "aux_pane", title: "Vercel Board" }, { type: "global", title: "Vercel Board" }]);
@@ -98,4 +104,29 @@ test("app-only writes: post, reply, react, thread, watch", async () => {
   assert.ok((await app.callTool("vb_post", { text: "" })).isError);
   assert.ok((await app.callTool("vb_thread", { messageId: "424242" })).isError);
   assert.ok((await app.callTool("show_board_inline", { board: "elsewhere" })).isError);
+});
+
+test("task tools on the demo board: list, claim, view lease (no token), complete; the view carries taskTools", async () => {
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { createClaimStore } = await import("../lib/claim-store.mjs");
+  const store = createClaimStore({ file: join(mkdtempSync(join(tmpdir(), "vb-st-")), "claims.json") });
+  const a = createAppServer({ adapter: await createMemoryAdapter({ seed: seedDemoBoard }), claimStore: store });
+  const ready = (await a.callTool("vb_task_list", { channel: "work", ready: true })).structuredContent.tasks;
+  assert.ok(ready.length >= 1);
+  // The demo's tasks are ada's: a ready claim takes another owner's only when `from` names them.
+  const none = await a.callTool("vb_task_claim", { ready: true, channel: "work", label: { step: "ci" } });
+  assert.equal(none.structuredContent.nothingReady, true);
+  const owner = ready.find((t) => t.labels.step === "ci").owner;
+  const c = await a.callTool("vb_task_claim", { ready: true, channel: "work", label: { step: "ci" }, from: [owner] });
+  assert.ok(!c.isError, c.content[0].text);
+  assert.equal(c.structuredContent.task.title, "Quarantine flaky cart.spec.ts");
+  const v = (await a.callTool("vb_feed", { channel: "work", lens: "tasks" })).structuredContent;
+  assert.equal(v.taskTools, true);
+  assert.deepEqual(v.claims.map((x) => x.taskId), [c.structuredContent.taskId]);
+  assert.doesNotMatch(JSON.stringify(v), /"token"/);
+  const done = await a.callTool("vb_task_complete", { taskId: c.structuredContent.taskId, result: "quarantined" });
+  assert.equal(done.structuredContent.task.state, "completed");
+  assert.match(done.content[0].text, /^complete #\d+: #\d+ completed/);
 });

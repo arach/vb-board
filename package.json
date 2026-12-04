@@ -21,6 +21,8 @@
   "exports": {
     ".": "./lib/index.mjs",
     "./adapter": "./lib/adapter.mjs",
+    "./tasks": "./lib/tasks.mjs",
+    "./claim-store": "./lib/claim-store.mjs",
     "./blocks": "./lib/blocks.mjs",
     "./view-model": "./lib/view-model.mjs",
     "./server": "./server.mjs",
@@ -50,6 +52,7 @@
     "test": "node build.mjs && node package-plugin.mjs && node --test --test-force-exit test/*.test.mjs",
     "smoke": "node --test --test-force-exit test/stdio.test.mjs",
     "dev-host": "node dev-host.mjs",
+    "demo": "node scripts/demo-dry-run.mjs",
     "shots": "node test/screenshots.mjs"
   },
   "dependencies": {

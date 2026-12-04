@@ -3,14 +3,16 @@
  * vb-mcp-app: a stdio MCP App server for any @vercel/board.
  *
  * Tools: show_board_inline (inline card), view_board (side pane + sidebar entrypoints),
- * and the app-only vb_feed, vb_thread, vb_post, vb_react, vb_watch. One resource,
+ * the app-only vb_feed, vb_thread, vb_post, vb_react, vb_watch, and the vb_task_* task and
+ * claim-lease tools (lib/tasks.mjs; claims persist to VB_CLAIMS_FILE). One resource,
  * ui://vb/board (text/html;profile=mcp-app), re-read from disk on every open.
  *
  * Talks to the board only through lib/adapter.mjs (direct @vercel/board). See README.md
  * for the connection modes (BOARD_URL, VERCEL_TEAM/VERCEL_TOKEN, vb serve, memory).
  *
  * Env: VB_APP_HTML (view path), BOARD_CHANNEL (default channel), VB_WATCH_MS (poll interval),
- *      VB_MEMORY=1 + VB_SEED=demo (in-memory demo board).
+ *      VB_MEMORY=1 + VB_SEED=demo (in-memory demo board), VB_CLAIMS_FILE (claim store),
+ *      VB_AUTO_RENEW=1 + VB_AUTO_RENEW_MS (heartbeat for held claims).
  */
 import { readFile } from "node:fs/promises";
 import { realpathSync } from "node:fs";
@@ -18,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
 import { createBoardAdapter, createMemoryAdapter } from "./lib/adapter.mjs";
 import { APP_RESOURCE, buildTools } from "./lib/tools.mjs";
+import { createTaskService, TaskError } from "./lib/tasks.mjs";
 import {
   APP_MIME,
   APP_URI,
@@ -36,16 +39,33 @@ import {
 export const SERVER_INFO = { name: "vb-mcp-app", version: "0.1.0" };
 const SUPPORTED_PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 export const TOOLS = buildTools();
-const MODEL_TOOLS = new Set(["show_board_inline", "view_board"]);
+const MODEL_TOOLS = new Set(["show_board_inline", "view_board", ...TOOLS.filter((t) => t.name.startsWith("vb_task_")).map((t) => t.name)]);
+const TASK_OPS = {
+  vb_task_list: "list",
+  vb_task_create: "create",
+  vb_task_claim: "claim",
+  vb_task_renew: "renew",
+  vb_task_release: "release",
+  vb_task_block: "block",
+  vb_task_unblock: "unblock",
+  vb_task_complete: "complete",
+  vb_task_fail: "fail",
+  vb_task_cancel: "cancel",
+  vb_task_needs: "needs",
+  vb_task_reopen: "reopen",
+  vb_task_claims: "held",
+};
 
 /**
  * @param {object} [opts]
  * @param {import('./lib/adapter.mjs').BoardAdapter} [opts.adapter]  defaults to createBoardAdapter({ env })
  * @param {NodeJS.ProcessEnv} [opts.env]
  * @param {string} [opts.htmlPath]
+ * @param {ReturnType<typeof import('./lib/claim-store.mjs').createClaimStore>} [opts.claimStore]
  */
-export function createAppServer({ adapter, env = process.env, htmlPath } = {}) {
+export function createAppServer({ adapter, env = process.env, htmlPath, claimStore } = {}) {
   const vb = adapter || createBoardAdapter({ env });
+  const tasks = createTaskService({ adapter: vb, env, store: claimStore });
   const defaultChannel = env.BOARD_CHANNEL || "";
   const watchMs = Math.max(5000, Number(env.VB_WATCH_MS) || (vb.mode === "memory" || vb.mode === "serve" ? 8000 : 20000));
   const htmlCandidates = [htmlPath, env.VB_APP_HTML, "./board-view.html", "./dist/board-view.html"]
@@ -79,6 +99,7 @@ export function createAppServer({ adapter, env = process.env, htmlPath } = {}) {
     const listed = await vb.tasks(boardKey, { channel, state: "all", limit: 100 }).catch(() => null);
     const taskList = mergeTasks(listed, threads);
     const me = await vb.me(boardKey).catch(() => null);
+    const claims = vb.boardId ? tasks.viewClaims(boardKey) : [];
 
     const view = {
       v: 1,
@@ -93,6 +114,8 @@ export function createAppServer({ adapter, env = process.env, htmlPath } = {}) {
       sections: null,
       threads,
       tasks: { counts: taskCounts(taskList), list: taskList },
+      claims, // leases this server holds here: { taskId, epoch, until, actor } (never a token)
+      taskTools: Boolean(vb.taskApi),
       attachments: collectAttachments(threads),
       request: { board: args.board || undefined, channel, lens, ...(spec ? { spec } : {}), limit },
       fingerprint: fingerprintThreads(threads),
@@ -140,11 +163,18 @@ export function createAppServer({ adapter, env = process.env, htmlPath } = {}) {
   }
 
   const ok = (view) => ({ content: [{ type: "text", text: summarizeView(view) }], structuredContent: view });
-  const fail = (e) => ({ content: [{ type: "text", text: `Vercel Board error: ${e?.message || e}${e?.hint ? ` (${e.hint})` : ""}` }], isError: true });
+  const fail = (e) =>
+    e instanceof TaskError
+      ? { content: [{ type: "text", text: `${e.code}: ${e.message}${e.hint ? ` (${e.hint})` : ""}` }], structuredContent: { error: e.info }, isError: true }
+      : { content: [{ type: "text", text: `Vercel Board error: ${e?.message || e}${e?.hint ? ` (${e.hint})` : ""}` }], isError: true };
   const viewArgs = (args, channel) => ({ board: args.board, channel: args.channel || channel, lens: args.lens, spec: args.spec, limit: args.limit });
 
   async function runTool(name, args) {
     if (name === "show_board_inline" || name === "view_board" || name === "vb_feed") return ok(await buildView(args));
+    if (TASK_OPS[name]) {
+      const out = await tasks[TASK_OPS[name]](args);
+      return { content: [{ type: "text", text: summarizeTaskResult(out) }], structuredContent: { ok: true, ...out } };
+    }
     const boardKey = await vb.resolveBoard(args.board);
     if (name === "vb_thread") {
       if (!args.messageId) throw new Error("messageId is required");
@@ -207,6 +237,7 @@ export function createAppServer({ adapter, env = process.env, htmlPath } = {}) {
           serverInfo: SERVER_INFO,
           instructions:
             "show_board_inline drops a compact live Vercel Board card into the chat; view_board opens it in the side pane. " +
+            "vb_task_* work board tasks: claim (by taskId or ready: true + channel) persists the lease, so renew / release / block / complete / fail need only taskId, even after a restart; a stale claim fails with code claim_lost. " +
             "Both take optional board, channel, lens (overview | feed | tasks | threads | attachments; overview = stats, in-flight tasks, trailing activity), and spec (viewSpec@1: { title?, layout?: 'stack'|'split', blocks: [{ type: 'status-strip'|'task-list'|'thread-focus'|'attachment-strip'|'feed', channel?, filter?, messageId?, limit? }] }).",
         });
       case "ping":
@@ -230,7 +261,17 @@ export function createAppServer({ adapter, env = process.env, htmlPath } = {}) {
     }
   }
 
-  return { handle, callTool, buildView, adapter: vb, tools: TOOLS, modelTools: MODEL_TOOLS };
+  return { handle, callTool, buildView, adapter: vb, tasks, tools: TOOLS, modelTools: MODEL_TOOLS, close: () => tasks.close() };
+}
+
+/** One readable line per task for the model; structuredContent carries the rest. */
+function summarizeTaskResult(out) {
+  const line = (t) => (t ? `#${t.id} ${t.state}${t.holder ? ` by ${t.holder} (epoch ${t.epoch})` : ""}  ${t.title}${t.needs?.length ? `  needs ${t.needs.map((n) => `#${n}`).join(" ")}` : ""}` : "");
+  const lease = (l) => (l ? `  lease epoch ${l.epoch} until ${l.until} (${Math.round((l.remainingMs || 0) / 1000)}s left)` : "");
+  if (out.op === "list") return out.tasks.length ? out.tasks.map(line).join("\n") + (out.cursor ? `\n(more: after=${out.cursor})` : "") : "no tasks";
+  if (out.op === "claims") return out.claims.length ? out.claims.map((c) => `#${c.taskId} epoch ${c.epoch} until ${c.until}${c.lost ? " (lost)" : c.expired ? " (expired)" : ""}`).join("\n") : `no claims held (${out.file})`;
+  if (out.nothingReady) return "nothing ready to claim";
+  return `${out.op} ${out.taskId ? `#${out.taskId}` : ""}: ${line(out.task)}${lease(out.lease)}`;
 }
 
 function mergeTasks(listed, threads) {
@@ -271,7 +312,11 @@ export async function serveStdio({ env = process.env } = {}) {
       write(await app.handle(r).catch((e) => ({ jsonrpc: "2.0", id: r?.id ?? null, error: { code: -32603, message: e?.message || "Internal error" } })));
     }
   });
-  rl.on("close", () => process.exit(0));
+  rl.on("close", () => {
+    app.close();
+    process.exit(0);
+  });
+  for (const sig of ["SIGINT", "SIGTERM"]) process.once(sig, () => (app.close(), process.exit(0)));
   process.stderr.write(`vb-mcp-app on stdio -> ${app.adapter.label} [${app.adapter.mode}${app.adapter.url ? ` ${app.adapter.url}` : ""}]\n`);
   return app;
 }

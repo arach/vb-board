@@ -128,3 +128,30 @@ test("core has zero imports from svb/, scout/, scout-core/", async () => {
     assert.doesNotMatch(src, /scout-field-guide|scout\/control|scout-task@1/, f);
   }
 });
+
+test("restraint guard: task actions are quiet text on a hairline (no fills, pills, or glow)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const css = await readFile(new URL("../src/viewer.css", import.meta.url), "utf8");
+  const rules = [...css.matchAll(/([^{}]*\.vb-(?:taskbar|taskact|lease|taskform|newtask|taskkinds)[^{}]*)\{([^}]*)\}/g)];
+  assert.ok(rules.length >= 8, "task action rules exist");
+  for (const [, sel, body] of rules) {
+    assert.doesNotMatch(body, /background(-color)?\s*:(?!\s*transparent)/, `${sel.trim()} has a fill`);
+    assert.doesNotMatch(body, /border-radius\s*:\s*(999|50%)|gradient|glow|text-shadow|filter\s*:/, sel.trim());
+  }
+  assert.match(css, /\.vb-taskbar \{[^}]*box-shadow: inset 0 1px 0 var\(--vb-line\)/, "one 1px hairline");
+  const js = await readFile(new URL("../dist/board-viewer.mjs", import.meta.url), "utf8");
+  assert.match(js, /vb-taskbar/);
+  assert.doesNotMatch(js, /type="submit"/, "sandboxed frames block form submission: buttons submit by click");
+});
+
+test("lease helpers: seconds from lease / ttl / leaseMs; labels from object, k=v, or list", async () => {
+  const { leaseSeconds, labelObject } = await import("../lib/tasks.mjs");
+  assert.equal(leaseSeconds({ lease: 90 }), 90);
+  assert.equal(leaseSeconds({ ttl: "15m" }), 900);
+  assert.equal(leaseSeconds({ leaseMs: 45_500 }), 46);
+  assert.equal(leaseSeconds({}), undefined);
+  assert.deepEqual(labelObject("step=fix,priority=high"), { step: "fix", priority: "high" });
+  assert.deepEqual(labelObject(["step=fix"]), { step: "fix" });
+  assert.deepEqual(labelObject({ step: 1 }), { step: "1" });
+  assert.equal(labelObject(""), undefined);
+});
