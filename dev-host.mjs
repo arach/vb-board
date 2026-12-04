@@ -98,6 +98,7 @@ const view = mountBoardView(document.getElementById("board"), {
 });
 view.update(await rpc("vb_feed", args));
 view.setStatus({ state: "live" });
+window.vbView = view; // dev page only: lets screenshots stage states (several boards, open menus)
 document.body.dataset.ready = "1";
 </script>`;
 

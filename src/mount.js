@@ -117,7 +117,6 @@ export function mountBoardView(el, options = {}) {
     replyTo: null,
     draft: "",
     showAll: false,
-    menu: false,
     status: { state: opts.data ? "live" : "connecting", text: "" },
     width: "mid",
     threadCache: new Map(),
@@ -125,6 +124,8 @@ export function mountBoardView(el, options = {}) {
     taskForm: null, // { id, op, kind } an inline reason/result field under a task
     taskDraft: "",
     newTask: null, // { title, needs } while the New task composer is open
+    menu: false, // false | "boards" | "channels"
+    menuAt: null,
     stage: null, // inline rail filter: queued | claimed | blocked | done
   };
 
@@ -438,6 +439,23 @@ export function mountBoardView(el, options = {}) {
     );
   }
 
+  /* ── Navigation: board first, channel under it. Each switcher opens its own menu. ── */
+
+  const boardsOf = (v) => v?.boards || [];
+  const multiBoard = (v) => boardsOf(v).length > 1;
+  const boardName = (v) => v?.board?.label || v?.board?.name || "";
+  /** The board switcher: a menu trigger when there is more than one board, plain text otherwise. */
+  function boardSwitch(v, cls = "") {
+    const name = (cls.includes("vb-nav-block") ? MARK : "") + `<span>${esc(boardName(v) || "…")}</span>`;
+    return multiBoard(v)
+      ? `<button class="vb-nav vb-nav-board ${cls}" data-act="menu" data-menu="boards" aria-haspopup="menu" aria-expanded="${st.menu === "boards"}" title="Switch board">${name}${icon("chevron")}</button>`
+      : `<span class="vb-nav vb-nav-board vb-nav-static ${cls}" title="Board">${name}</span>`;
+  }
+  /** The channel switcher, scoped to the active board. */
+  const channelSwitch = (v, cls = "") =>
+    `<button class="vb-nav vb-nav-chan ${cls}" data-act="menu" data-menu="channels" aria-haspopup="menu" aria-expanded="${st.menu === "channels"}" title="Switch channel in ${esc(boardName(v))}"><span>#${esc(v?.channel || "")}</span>${icon("chevron")}</button>`;
+  const navSep = `<span class="vb-crumb-sep" aria-hidden="true">/</span>`;
+
   /* ── Inline card: header band · stage rail · quiet tabs · one-line rows · one-line composer ── */
 
   const isInline = () => root.dataset.vbMode === "inline";
@@ -463,10 +481,8 @@ export function mountBoardView(el, options = {}) {
       : n.done ? ["ok", `${n.done} done`]
       : ["ok", "Live"];
     const lastAt = (v?.threads || []).reduce((a, t) => (String(t.lastAt || "") > String(a) ? t.lastAt : a), "");
-    const board = v?.board?.label || v?.board?.name || "";
     return (
-      `<button class="vb-ctx" data-act="menu" aria-haspopup="menu" aria-expanded="${st.menu}" title="Switch board or channel">${MARK}` +
-      `<b>${v ? `#${esc(v.channel)}` : esc(opts.title)}</b>${board ? `<span class="vb-ctx-board">${esc(board)}</span>` : ""}${icon("chevron")}</button>` +
+      `<span class="vb-ctx">${MARK}${v ? boardSwitch(v) + navSep + channelSwitch(v) : `<b>${esc(opts.title)}</b>`}</span>` +
       `<span class="vb-spacer"></span>` +
       `<span class="vb-pulse vb-dotlabel" data-tone="${tone}"><i class="vb-dot"></i>${esc(label)}</span>` +
       (lastAt ? `<span class="vb-ago" title="last activity">${esc(ago(lastAt))}</span>` : "") +
@@ -720,13 +736,11 @@ export function mountBoardView(el, options = {}) {
   function renderTop() {
     if (isInline()) return ($("top").innerHTML = inlineTop());
     const v = st.view;
-    const boardLabel = v?.board?.label || v?.board?.name || "…";
-    const inline = root.dataset.vbMode === "inline";
-    const chan = inline && v?.channel ? `<span class="vb-crumb-sep">/</span><b class="vb-crumb-chan">#${esc(v.channel)}</b>` : "";
+    // With the channel column showing, the board switcher heads that column; otherwise it leads the top bar.
+    const sidebar = st.width !== "narrow";
     $("top").innerHTML =
       `<span class="vb-brand">${MARK}<span>${esc(opts.title)}</span></span>` +
-      `<span class="vb-crumb-sep" aria-hidden="true">/</span>` +
-      `<button class="vb-boardbtn" data-act="menu" aria-haspopup="menu" aria-expanded="${st.menu}" title="Switch board or channel"><span>${esc(boardLabel)}</span>${chan}${icon("chevron")}</button>` +
+      (v && !sidebar ? navSep + boardSwitch(v) + navSep + channelSwitch(v) : "") +
       `<span class="vb-spacer"></span>` +
       (opts.onAction ? `<button class="vb-ghost vb-btn" data-act="refresh" aria-busy="${st.busy}" title="Refresh" aria-label="Refresh">${icon("refresh")}<span class="vb-btn-label">Refresh</span></button>` : "");
   }
@@ -738,8 +752,9 @@ export function mountBoardView(el, options = {}) {
       (c) =>
         `<button class="vb-chan" data-act="switch" data-channel="${esc(c.path)}" aria-current="${c.path === v.channel}"><span class="vb-chan-name">${esc(c.path)}</span>${c.threads ? `<span class="vb-chan-n">${c.threads}</span>` : ""}</button>`,
     );
-    const boards = (v.boards || []).length > 1 ? `<hr><div class="vb-eyebrow">Boards</div>${v.boards.map((b) => `<button class="vb-chan vb-boardrow" data-act="switch" data-board="${esc(b.name)}" aria-current="${Boolean(b.current)}"><span class="vb-chan-name">${esc(b.label || b.name)}</span></button>`).join("")}` : "";
-    $("chans").innerHTML = `<div class="vb-eyebrow">Channels</div>${chans.join("")}${boards}`;
+    $("chans").innerHTML =
+      `<div class="vb-chans-board"><div class="vb-eyebrow">Board</div>${boardSwitch(v, "vb-nav-block")}</div>` +
+      `<div class="vb-chans-list"><div class="vb-eyebrow">Channels${multiBoard(v) ? ` <span class="vb-faint">in ${esc(boardName(v))}</span>` : ""}</div>${chans.join("")}</div>`;
   }
 
   function renderHead() {
@@ -751,7 +766,7 @@ export function mountBoardView(el, options = {}) {
       ? `<span class="vb-headmeta">viewSpec@1 · ${esc(v.spec.layout)}</span>`
       : `<div class="vb-seg" role="group" aria-label="Lens">${LENSES.map((l) => `<button data-act="lens" data-lens="${l.id}" aria-pressed="${st.lens === l.id}">${l.label}${counts[l.id] !== "" ? `<i>${counts[l.id]}</i>` : ""}</button>`).join("")}</div>`;
     const meta = !v.sections && c.open ? `<span class="vb-headmeta">${c.open} open${c.claimed ? ` <span class="vb-sep">·</span> ${c.claimed} claimed` : ""}${c.blocked ? ` <span class="vb-sep">·</span> ${c.blocked} blocked` : ""}</span>` : "";
-    const title = v.sections && v.spec.title ? `<b>${esc(v.spec.title)}</b><span class="vb-dim">#${esc(v.channel)}</span>` : `<b># ${esc(v.channel)}</b><span class="vb-dim">${esc(v.board?.label || v.board?.name)}</span>`;
+    const title = v.sections && v.spec.title ? `<b>${esc(v.spec.title)}</b><span class="vb-dim">#${esc(v.channel)}</span>` : `<span class="vb-dim">${esc(boardName(v))}</span><span class="vb-crumb-sep">/</span><b>#${esc(v.channel)}</b>`;
     if (isInline() && !v.sections) {
       const tabs = `<div class="vb-tabs" role="tablist" aria-label="Lens">${LENSES.map((l) => `<button role="tab" data-act="lens" data-lens="${l.id}" aria-selected="${st.lens === l.id}">${l.label}${counts[l.id] !== "" && counts[l.id] ? `<i>${counts[l.id]}</i>` : ""}</button>`).join("")}</div>`;
       const stage = stageOf(st.stage);
@@ -862,9 +877,16 @@ export function mountBoardView(el, options = {}) {
       return;
     }
     m.hidden = false;
+    if (st.menuAt) Object.assign(m.style, { top: `${st.menuAt.top}px`, left: `${st.menuAt.left}px` });
+    if (st.menu === "boards") {
+      m.innerHTML =
+        `<div class="vb-eyebrow">Boards</div>` +
+        boardsOf(v).map((b) => `<button class="vb-chan vb-boardrow" role="menuitem" data-act="switch" data-board="${esc(b.name)}" aria-current="${Boolean(b.current)}"><span class="vb-chan-name">${esc(b.label || b.name)}</span></button>`).join("") +
+        `<div class="vb-menu-note">Each board has its own channels.</div>`;
+      return;
+    }
     const chans = (v.channels || []).map((c) => `<button class="vb-chan" role="menuitem" data-act="switch" data-channel="${esc(c.path)}" aria-current="${c.path === v.channel}"><span class="vb-chan-name">${esc(c.path)}</span>${c.threads ? `<span class="vb-chan-n">${c.threads}</span>` : ""}</button>`).join("");
-    const boards = (v.boards || []).length > 1 ? `<hr><div class="vb-eyebrow">Boards</div>${v.boards.map((b) => `<button class="vb-chan vb-boardrow" role="menuitem" data-act="switch" data-board="${esc(b.name)}" aria-current="${Boolean(b.current)}"><span class="vb-chan-name">${esc(b.label || b.name)}</span></button>`).join("")}` : "";
-    m.innerHTML = `<div class="vb-eyebrow">Channels</div>${chans}${boards}`;
+    m.innerHTML = `<div class="vb-eyebrow">Channels <span class="vb-faint">in ${esc(boardName(v))}</span></div>${chans}`;
   }
 
   function render() {
@@ -922,6 +944,7 @@ export function mountBoardView(el, options = {}) {
         st.menu = false;
         renderMenu();
         renderTop();
+        renderChans();
       }
       return;
     }
@@ -930,12 +953,16 @@ export function mountBoardView(el, options = {}) {
     if (a !== "menu" && a !== "menu-title" && st.menu && !t.closest(".vb-menu")) st.menu = false;
     switch (a) {
       case "menu":
-      case "menu-title":
+      case "menu-title": {
         if (a === "menu-title" && root.dataset.vbMode !== "inline" && st.width !== "narrow") return;
-        st.menu = !st.menu;
-        renderMenu();
-        renderTop();
+        const kind = t.dataset.menu || "channels";
+        st.menu = st.menu === kind ? false : kind;
+        const r = t.getBoundingClientRect();
+        const box = root.getBoundingClientRect();
+        st.menuAt = { top: Math.round(r.bottom - box.top + 4), left: Math.round(Math.max(6, Math.min(r.left - box.left, box.width - 286))) };
+        render();
         return;
+      }
       case "lens":
         return act({ type: "lens", lens: t.dataset.lens }, { quiet: true }).catch(() => {});
       case "switch":
@@ -1033,6 +1060,7 @@ export function mountBoardView(el, options = {}) {
       st.menu = false;
       renderMenu();
       renderTop();
+      renderChans();
     }
     // Sandboxed MCP App frames often lack allow-forms, so no form submits natively: Enter and the
     // submit buttons call submitForm() directly.

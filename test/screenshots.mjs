@@ -28,6 +28,9 @@ const shots = [
   ["inline-dark-560", "/?theme=dark&lens=overview&channel=work&w=560", 600, 900],
   ["component-dark-inline", "/component?theme=dark&mode=inline&w=640", 720, 480],
   ["component-light-inline", "/component?theme=light&mode=inline&w=640", 720, 480],
+  ["nav-dark-inline-boards", "/component?theme=dark&mode=inline&w=640", 720, 480, "menu:boards"],
+  ["nav-light-inline-channels", "/component?theme=light&mode=inline&w=640", 720, 480, "menu:channels"],
+  ["nav-dark-pane-boards", "/component?theme=dark&mode=embed", 1100, 640, "menu:boards"],
   ["pane-dark-overview", "/?theme=dark&mode=pane&w=1280&lens=overview&channel=work", 1312, 820],
   ["inline-dark-feed", "/?theme=dark&w=640", 680, 900],
   ["inline-light-feed", "/?theme=light&w=640", 680, 900],
@@ -53,7 +56,15 @@ try {
     await new Promise((r) => setTimeout(r, 600));
     const frame = page.frames().find((f) => f !== page.mainFrame()) || page.mainFrame();
     await frame.waitForSelector(".vb-thread, .vb-row, .vb-line, .vb-act-row, .vb-tile, .vb-section, .vb-ov-strip, .vb-empty", { timeout: 10000 }).catch(() => errors.push(`${name}: nothing rendered`));
-    if (select) {
+    if (select?.startsWith("menu:")) {
+      // Two boards, so the board switcher is live; then open the requested menu.
+      await page.evaluate(() => {
+        const v = window.vbView.state.view;
+        window.vbView.update({ ...v, boards: [{ name: v.board.name, label: v.board.label || v.board.name, current: true }, { name: "scout-field-guide", label: "scout-field-guide" }] });
+      });
+      await page.click(`[data-menu="${select.slice(5)}"]`).catch((e) => errors.push(`${name}: menu ${e.message}`));
+      await new Promise((r) => setTimeout(r, 200));
+    } else if (select) {
       const sel = select.startsWith("line:") ? `.vb-line[data-thread="${select.slice(5)}"] .vb-line-title` : `.vb-msg[data-thread="${select}"] .vb-text, .vb-msg[data-thread="${select}"] .vb-name`;
       await frame.click(sel).catch((e) => errors.push(`${name}: select ${e.message}`));
       await new Promise((r) => setTimeout(r, 400));
