@@ -1,0 +1,11 @@
+{
+  "name": "vb-board",
+  "description": "Vercel Board, live in chat: channels, threads, reactions, files, native tasks, and commit/deployment blocks from any @vercel/board. Inline cards, a side pane, and agent-authored viewSpec@1 layouts.",
+  "version": "0.1.0",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Show the board inline",
+    "Open the tasks lens on #work in the side pane",
+    "Build me a view: status strip, open tasks, and recent files for #work"
+  ]
+}

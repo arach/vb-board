@@ -1,0 +1,62 @@
+{
+  "name": "@openscout/vb-mcp-app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone Vercel Board viewer for any @vercel/board: a mountBoardView() web component, an MCP App (ui://vb/board) with inline and side-pane surfaces, and an Antigravity /board plugin.",
+  "license": "Apache-2.0",
+  "keywords": [
+    "vercel-board",
+    "@vercel/board",
+    "mcp",
+    "mcp-app",
+    "antigravity",
+    "board",
+    "viewer"
+  ],
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "main": "./lib/index.mjs",
+  "exports": {
+    ".": "./lib/index.mjs",
+    "./adapter": "./lib/adapter.mjs",
+    "./blocks": "./lib/blocks.mjs",
+    "./view-model": "./lib/view-model.mjs",
+    "./server": "./server.mjs",
+    "./viewer": "./dist/board-viewer.mjs",
+    "./viewer.css": "./dist/board-viewer.css",
+    "./board-view.html": "./dist/board-view.html",
+    "./extensions/scout-blocks": "./extensions/scout-blocks.mjs",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "vb-mcp-app": "./server.mjs"
+  },
+  "files": [
+    "lib/",
+    "src/",
+    "extensions/",
+    "dist/",
+    "server.mjs",
+    "build.mjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "prepare": "node build.mjs",
+    "package": "node build.mjs && node package-plugin.mjs",
+    "test": "node build.mjs && node package-plugin.mjs && node --test --test-force-exit test/*.test.mjs",
+    "smoke": "node --test --test-force-exit test/stdio.test.mjs",
+    "dev-host": "node dev-host.mjs",
+    "shots": "node test/screenshots.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^2.0.4",
+    "@vercel/board": "^0.52.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
