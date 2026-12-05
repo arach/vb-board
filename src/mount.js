@@ -28,7 +28,7 @@
  * actions (Renew, Block, Complete, Release) show for leases this server holds (view.claims).
  * An onAction that returns a View re-renders with it; one that returns { thread } fills that thread in.
  */
-import { blocks as sharedBlocks, esc, renderTask, TASK_LABEL, TASK_TONE, OPEN_TASK_STATES, ui as kit, actorName } from "../lib/blocks.mjs";
+import { blocks as sharedBlocks, esc, renderTask, TASK_LABEL, TASK_TONE, OPEN_TASK_STATES, ui as kit, actorLabel, shortId } from "../lib/blocks.mjs";
 
 const LENSES = [
   { id: "overview", label: "Overview" },
@@ -67,6 +67,12 @@ function when(iso, now = Date.now()) {
   return `${pad(d.getHours())}:${pad(d.getMinutes())} · ${rel}`;
 }
 const ago = (iso, now = Date.now()) => when(iso, now).split(" · ")[1] || "";
+/** A relative time with its wall clock on hover: "4m ago" (title "17:13"). */
+const stamp = (iso, cls = "vb-time") => (iso ? `<span class="${cls}" title="${esc(when(iso).split(" · ")[0])}">${esc(ago(iso))}</span>` : "");
+/** An id as a short token: "#16" stays, a hosted "msg_24a3b3f9-…_1" reads "#24a3b3"; the full id is the title. */
+const idTok = (id, cls = "vb-id") => `<span class="${cls}" title="#${esc(id)}">#${esc(shortId(id))}</span>`;
+/** An actor as a short name, the raw id on hover. */
+const who = (actor, prefix = "") => (actor ? `<span title="${esc(actor)}">${prefix}${esc(actorLabel(actor))}</span>` : "");
 const size = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 const initials = (name) => (String(name || "?").replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(/\s+/).map((w) => w[0]).join("").slice(0, 2) || "?");
 const firstLine = (s) => String(s || "").split("\n").find((l) => l.trim()) || "";
@@ -82,20 +88,26 @@ function rich(text) {
       h = h.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
       h = h.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) => kit.link(url.replace(/&amp;/g, "&"), label));
       h = h.replace(/(^|[\s(])(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, (_, pre, url) => pre + kit.link(url.replace(/&amp;/g, "&"), url.replace(/^https?:\/\//, "")));
-      h = h.replace(/@\[([^\]\s]+)\]/g, (_, id) => `<span class="vb-mention">@${esc(actorName(id))}</span>`);
+      h = h.replace(/@\[([^\]\s]+)\]/g, (_, id) => `<span class="vb-mention" title="${id}">@${esc(actorLabel(id.replace(/&amp;/g, "&")))}</span>`);
       return h;
     })
     .join("");
 }
 
-/** Lease left, as a clock: "14:52 left", "0:07 left", or "lapsed". */
-function leaseLeft(until, now = Date.now()) {
+/** Lease left, as a clock: "14:52 left", "0:07 left", or "lapsed". fmt "clock" drops " left". */
+function leaseLeft(until, now = Date.now(), fmt = "") {
   const ms = Date.parse(until) - now;
   if (!Number.isFinite(ms)) return "";
   if (ms <= 0) return "lapsed";
   const s = Math.ceil(ms / 1000);
-  return `${s >= 3600 ? `${Math.floor(s / 3600)}h ${pad(Math.floor((s % 3600) / 60))}m` : `${Math.floor(s / 60)}:${pad(s % 60)}`} left`;
+  const c = s >= 3600 ? `${Math.floor(s / 3600)}h ${pad(Math.floor((s % 3600) / 60))}m` : `${Math.floor(s / 60)}:${pad(s % 60)}`;
+  return fmt === "clock" ? c : `${c} left`;
 }
+/** The share of a lease still left, 0..1, when its length is known (leases this server holds). */
+const leaseShare = (until, seconds, now = Date.now()) => {
+  const ms = Date.parse(until) - now;
+  return Number.isFinite(ms) && seconds > 0 ? Math.max(0, Math.min(1, ms / (seconds * 1000))) : null;
+};
 
 const fileKind = (a) => (String(a.type).startsWith("image/") ? "image" : "file");
 const fileExt = (a) => (String(a.name).match(/\.([a-z0-9]{1,4})$/i)?.[1] || String(a.type).split("/")[1] || "file").slice(0, 4);
@@ -273,7 +285,7 @@ export function mountBoardView(el, options = {}) {
     const chips = (m.reactions || [])
       .map((r) => {
         const mine = Boolean(me && r.actors?.includes(me));
-        return `<button class="vb-react" data-act="react" data-id="${esc(m.id)}" data-emoji="${esc(r.emoji)}" aria-pressed="${mine}" title="${esc(r.actors?.map(actorName).join(", ") || r.emoji)}"${canWrite() ? "" : " disabled"}>${emojiOf(r.emoji)}<i>${r.count}</i></button>`;
+        return `<button class="vb-react" data-act="react" data-id="${esc(m.id)}" data-emoji="${esc(r.emoji)}" aria-pressed="${mine}" title="${esc(r.actors?.map(actorLabel).join(", ") || r.emoji)}"${canWrite() ? "" : " disabled"}>${emojiOf(r.emoji)}<i>${r.count}</i></button>`;
       })
       .join("");
     return chips ? `<div class="vb-reacts">${chips}</div>` : "";
@@ -288,7 +300,7 @@ export function mountBoardView(el, options = {}) {
 
   function message(m, { root: isRoot = false, thread = null } = {}) {
     const kind = m.author?.kind === "agent" || m.author?.kind === "bot" ? `<span class="vb-kind">${esc(m.author.kind)}</span>` : "";
-    const via = m.author?.via ? `<span class="vb-time">via ${esc(m.author.via)}</span>` : "";
+    const via = m.author?.via ? `<span class="vb-kind">via ${esc(m.author.via)}</span>` : "";
     const text = m.deleted ? `<div class="vb-text vb-deleted">message deleted</div>` : m.text ? `<div class="vb-text">${rich(m.text)}</div>` : "";
     const actions = canWrite()
       ? `<div class="vb-actions">${QUICK.map((e) => `<button type="button" data-act="react" data-id="${esc(m.id)}" data-emoji="${e}" title="React ${e}">${emojiOf(e)}</button>`).join("")}<button type="button" data-act="reply" data-id="${esc(thread?.id || m.id)}" data-author="${esc(m.author?.name)}" title="Reply in thread">${icon("reply")}</button></div>`
@@ -296,10 +308,11 @@ export function mountBoardView(el, options = {}) {
     return (
       `<article class="vb-msg" data-id="${esc(m.id)}"${isRoot ? ` data-act="select" data-thread="${esc(thread?.id || m.id)}"` : ""}>` +
       `<span class="vb-av" aria-hidden="true">${esc(initials(m.author?.name))}</span>` +
-      `<div class="vb-msg-body"><div class="vb-meta"><span class="vb-name">${esc(m.author?.name)}</span>${kind}${via}<span class="vb-time">${esc(when(m.createdAt))}${m.editedAt ? " · edited" : ""}</span></div>` +
+      `<div class="vb-msg-body"><div class="vb-meta"><span class="vb-name"${m.author?.id ? ` title="${esc(m.author.id)}"` : ""}>${esc(m.author?.name)}</span>${kind}${via}${stamp(m.createdAt)}${m.editedAt ? `<span class="vb-time">edited</span>` : ""}</div>` +
       text +
       blockHtml(m) +
-      (m.task ? renderTask(m.task, { id: m.id, at: m.createdAt }) : "") +
+      // The task line says state and holder; when the bar under it carries the lease clock, the line doesn't repeat it.
+      (m.task ? renderTask(m.task, { id: m.id, lease: !(isRoot && leaseMeta(m.task, m.id) && canTask() && m.task.source !== "block") }) : "") +
       (isRoot && m.task ? taskBar(m) : "") +
       files(m) +
       reactions(m) +
@@ -311,16 +324,24 @@ export function mountBoardView(el, options = {}) {
 
   const canTask = () => canWrite() && Boolean(st.view?.taskTools);
   const heldHere = (id) => (st.view?.claims || []).find((c) => String(c.taskId) === String(id));
-  const leaseMeta = (task, id) => {
-    if (task?.state !== "claimed" || !task.claim) return "";
+  /** The lease as it stands: { mine, held, epoch }, or null when nothing is claimed. */
+  const leaseOf = (task, id) => {
+    if (task?.state !== "claimed" || !task.claim) return null;
     const held = heldHere(id);
     // Yours only while your epoch is the board's: a lapsed or superseded claim says so, quietly.
-    const mine = held && !held.expired && (task.epoch == null || held.epoch === task.epoch);
+    const mine = Boolean(held && !held.expired && (task.epoch == null || held.epoch === task.epoch));
+    return { mine, held, epoch: task.epoch ?? held?.epoch ?? "" };
+  };
+  /* "epoch 1 · 14:40 left · yours". compact (inline rows): "epoch 1 · 14:40", yours is the accent. */
+  const leaseMeta = (task, id, { compact = false } = {}) => {
+    const l = leaseOf(task, id);
+    if (!l) return "";
+    const title = `${l.mine ? "your lease" : `held by ${task.claim.actor}`} · epoch ${l.epoch}`;
     return (
-      `<span class="vb-lease"${mine ? ` data-mine="true"` : ""} title="held by ${esc(task.claim.actor)}">` +
-      `<span>epoch ${esc(task.epoch ?? held?.epoch ?? "")}</span><span class="vb-sep">·</span>` +
-      `<span data-until="${esc(task.claim.until)}">${esc(leaseLeft(task.claim.until))}</span>` +
-      (mine ? `<span class="vb-sep">·</span><span>yours</span>` : held ? `<span class="vb-sep">·</span><span class="vb-lease-stale">your epoch ${esc(held.epoch)} lapsed</span>` : "") +
+      `<span class="vb-lease"${l.mine ? ` data-mine="true"` : ""} title="${esc(title)}">` +
+      `<span>epoch ${esc(l.epoch)}</span><span class="vb-sep">·</span>` +
+      `<span data-until="${esc(task.claim.until)}"${compact ? ` data-fmt="clock"` : ""}>${esc(leaseLeft(task.claim.until, Date.now(), compact ? "clock" : ""))}</span>` +
+      (l.mine ? (compact ? "" : `<span class="vb-sep">·</span><span>yours</span>`) : l.held ? `<span class="vb-sep">·</span><span class="vb-lease-stale">your epoch ${esc(l.held.epoch)} lapsed</span>` : "") +
       `</span>`
     );
   };
@@ -335,10 +356,10 @@ export function mountBoardView(el, options = {}) {
     if (t.state === "failed") return [a("reopen", "Reopen")];
     return [];
   }
-  function taskBar(m) {
+  function taskBar(m, { lease: withLease = true, skip = null } = {}) {
     if (!canTask() || m.task.source === "block") return "";
-    const acts = taskActions(m);
-    const lease = leaseMeta(m.task, m.id);
+    const acts = skip ? taskActions(m).filter((b) => !skip.has(b.match(/data-op="(\w+)"/)?.[1])) : taskActions(m);
+    const lease = withLease ? leaseMeta(m.task, m.id) : "";
     const form = st.taskForm?.id === m.id ? taskForm(m) : "";
     if (!acts.length && !lease && !form) return "";
     return (
@@ -393,7 +414,7 @@ export function mountBoardView(el, options = {}) {
     const tone = t.task ? TASK_TONE[t.task.state] : "";
     const meta = [
       t.author?.name,
-      t.task ? (TASK_LABEL[t.task.state] || t.task.state).toLowerCase() + (t.task.claim ? ` by ${actorName(t.task.claim.actor)}` : "") : "",
+      t.task ? (TASK_LABEL[t.task.state] || t.task.state).toLowerCase() + (t.task.claim ? ` by ${actorLabel(t.task.claim.actor)}` : "") : "",
       t.replyCount ? `${t.replyCount} repl${t.replyCount === 1 ? "y" : "ies"}` : "",
       t.attachments?.length ? `${t.attachments.length} file${t.attachments.length === 1 ? "" : "s"}` : "",
       t.blocks?.length ? t.blocks.map((b) => b.schema).join(", ") : "",
@@ -402,37 +423,67 @@ export function mountBoardView(el, options = {}) {
     return (
       `<div class="vb-row" role="button" tabindex="0" data-act="select" data-thread="${esc(t.id)}" data-selected="${st.selected === t.id}">` +
       `<span${tone ? ` data-tone="${tone}"` : ""}><i class="vb-dot"></i></span>` +
-      `<span><span class="vb-row-title">${esc(firstLine(t.text) || (t.blocks?.[0] ? registry.summarize(t.blocks[0]) : "(no text)"))}</span><span class="vb-row-meta">${esc(meta.join(" · "))}${t.task?.state === "claimed" && t.task.claim ? ` · #${esc(t.task.epoch ?? "")} · <span data-until="${esc(t.task.claim.until)}">${esc(leaseLeft(t.task.claim.until))}</span>` : ""}</span></span>` +
+      `<span><span class="vb-row-title">${esc(firstLine(t.text) || (t.blocks?.[0] ? registry.summarize(t.blocks[0]) : "(no text)"))}</span><span class="vb-row-meta">${esc(meta.join(" · "))}${t.task?.state === "claimed" && t.task.claim ? ` · epoch ${esc(t.task.epoch ?? "")} · <span data-until="${esc(t.task.claim.until)}">${esc(leaseLeft(t.task.claim.until))}</span>` : ""}</span></span>` +
       `<span class="vb-row-side">${esc(side || ago(t.lastAt || t.createdAt))}</span>` +
       (open ? `<div class="vb-row-open">${thread(t, { full: true })}</div>` : "") +
       `</div>`
     );
   }
 
-  /* A task as one scannable row: state dot · title / state · owner · needs · side time; the lease
-     line and quiet actions sit under it, and a click opens the thread in place (or in the inspector). */
-  function flightRow(t) {
+  const titleOf = (t) => firstLine(t.text) || (t.blocks?.[0] ? registry.summarize(t.blocks[0]) : "(no text)");
+  const toneOf = (k) => (OPEN_TASK_STATES.has(k.state) ? TASK_TONE[k.state] : k.state === "completed" ? "ok" : TASK_TONE[k.state] || "muted");
+  /* needs #16 #18, each with its own state dot: a waiting task shows what it is waiting on and how far that got. */
+  const needsHtml = (k, list) =>
+    k.needs?.length
+      ? `<span class="vb-needs">needs ${k.needs
+          .map((n) => {
+            const dep = list.find((x) => String(x.id) === String(n))?.task;
+            const label = dep ? `${TASK_LABEL[dep.state] || dep.state}` : "not in this channel";
+            return `<span class="vb-need" title="#${esc(n)} · ${esc(label)}"><span class="vb-dotlabel"${dep ? ` data-tone="${toneOf(dep)}"` : ` data-tone="muted"`}><i class="vb-dot"></i></span>#${esc(shortId(n))}</span>`;
+          })
+          .join("")}</span>`
+      : "";
+
+  /* The switchboard row. Left: state dot. Middle: title, then who · why · needs · replies · id.
+     Right, a fixed column that says what the task is doing now: a ticking lease clock over its epoch
+     (accent and a 1px meter when the lease is yours), or the one move it waits for (Claim, Unblock,
+     Reopen), or when it settled. Your lease's settling actions sit under it on a hairline. */
+  function flightRow(t, list = []) {
     const k = t.task;
-    const tone = OPEN_TASK_STATES.has(k.state) ? TASK_TONE[k.state] : "ok";
-    const who = k.claim ? actorName(k.claim.actor) : k.for ? `for ${actorName(k.for)}` : k.owner ? actorName(k.owner) : t.author?.name;
+    const tone = toneOf(k);
+    const actor = k.claim?.actor || k.for || k.owner || "";
     const note = k.blocked ? `${k.blocked.kind ? `${k.blocked.kind.replace(/_/g, " ")}: ` : ""}${k.blocked.reason || ""}` : k.result || k.reason || "";
     const open = !isWide() && st.open.has(t.id);
-    const bar = open ? "" : taskBar(t);
-    const lease = !bar && k.state === "claimed" && k.claim ? leaseMeta(k, t.id) : "";
+    const l = leaseOf(k, t.id);
+    const SIDE = new Set(["claim", "unblock", "reopen"]);
+    const sideActs = canTask() && k.source !== "block" ? taskActions(t).filter((b) => SIDE.has(b.match(/data-op="(\w+)"/)?.[1])) : [];
+    const bar = open ? "" : taskBar(t, { lease: false, skip: SIDE });
+    let side = "";
+    if (l) {
+      const share = l.mine ? leaseShare(k.claim.until, l.held?.lease) : null;
+      side =
+        `<span class="vb-clock"${l.mine ? ` data-mine="true"` : ""} title="${esc(l.mine ? "your lease" : `held by ${k.claim.actor}`)}"><b data-until="${esc(k.claim.until)}" data-fmt="clock">${esc(leaseLeft(k.claim.until, Date.now(), "clock"))}</b>` +
+        `<small>${l.held && !l.mine ? `your epoch ${esc(l.held.epoch)} lapsed` : `epoch ${esc(l.epoch)}`}</small>` +
+        (share != null ? `<span class="vb-meter" aria-hidden="true"><i data-meter="${esc(k.claim.until)}" data-lease="${esc(l.held.lease)}" style="width:${(share * 100).toFixed(1)}%"></i></span>` : "") +
+        `</span>`;
+    }
+    if (sideActs.length) side += `<span class="vb-taskbar vb-sb-acts" data-task="${esc(t.id)}">${sideActs.join('<span class="vb-sep">·</span>')}</span>`;
+    if (!side) side = stamp(t.lastAt || t.createdAt, "vb-row-side");
     const meta = [
-      `<span>${esc(TASK_LABEL[k.state] || k.state)}</span>`,
-      who ? `<span>${esc(who)}</span>` : "",
-      k.needs?.length ? `<span class="vb-mono">needs ${k.needs.map((n) => `#${esc(n)}`).join(" ")}</span>` : "",
+      // The lane names the state; only Done mixes states, so only a failed or canceled task says which.
+      k.state === "failed" || k.state === "canceled" ? `<span>${esc(TASK_LABEL[k.state])}</span>` : "",
+      who(actor, k.for && !k.claim ? "for " : ""),
+      note ? `<span class="vb-sb-note" title="${esc(note)}">${esc(note)}</span>` : "",
+      needsHtml(k, list),
       t.replyCount ? `<span>${t.replyCount} repl${t.replyCount === 1 ? "y" : "ies"}</span>` : "",
+      idTok(t.id),
     ].filter(Boolean);
     return (
-      `<div class="vb-row vb-flight" role="button" tabindex="0" data-act="select" data-thread="${esc(t.id)}" data-state="${esc(k.state)}" data-selected="${st.selected === t.id}" aria-expanded="${open}">` +
+      `<div class="vb-row vb-flight" role="button" tabindex="0" data-act="select" data-thread="${esc(t.id)}" data-state="${esc(k.state)}" data-selected="${st.selected === t.id}" aria-expanded="${open}"${l?.mine ? ` data-mine="true"` : ""}>` +
       `<span${tone ? ` data-tone="${tone}"` : ""}><i class="vb-dot"></i></span>` +
-      `<span class="vb-flight-main"><span class="vb-row-title">${esc(firstLine(t.text) || (t.blocks?.[0] ? registry.summarize(t.blocks[0]) : "(no text)"))}</span>` +
-      `<span class="vb-row-meta">${meta.join('<span class="vb-sep">·</span>')}${lease ? `<span class="vb-sep">·</span>${lease}` : ""}</span>` +
-      (note ? `<span class="vb-flight-note">${esc(note)}</span>` : "") +
-      `</span>` +
-      `<span class="vb-row-side">#${esc(t.id)}<span class="vb-sep"> · </span>${esc(ago(t.lastAt || t.createdAt))}</span>` +
+      `<span class="vb-flight-main"><span class="vb-row-title">${esc(titleOf(t))}</span>` +
+      `<span class="vb-row-meta">${meta.join('<span class="vb-sep">·</span>')}</span></span>` +
+      `<span class="vb-sb-side">${side}</span>` +
       (bar ? `<div class="vb-flight-bar">${bar}</div>` : "") +
       (open ? `<div class="vb-row-open">${thread(t, { full: true })}</div>` : "") +
       `</div>`
@@ -470,25 +521,19 @@ export function mountBoardView(el, options = {}) {
 
   function inlineTop() {
     const v = st.view;
-    const list = v?.tasks?.list || [];
-    const n = stageCounts(list);
     const s = st.status;
+    // The pulse is the connection only; the stage rail under it carries the task counts.
     const [tone, label] =
       s.state === "error" ? ["bad", s.text || "Offline"]
       : s.state === "syncing" || s.state === "connecting" ? ["muted", s.text || (s.state === "syncing" ? "Syncing" : "Connecting")]
-      : n.claimed ? ["accent", `${n.claimed} claimed`]
-      : n.blocked ? ["bad", `${n.blocked} blocked`]
-      : n.done ? ["ok", `${n.done} done`]
-      : ["ok", "Live"];
+      : ["ok", s.text || "Live"];
     const lastAt = (v?.threads || []).reduce((a, t) => (String(t.lastAt || "") > String(a) ? t.lastAt : a), "");
     return (
       `<span class="vb-ctx">${MARK}${v ? boardSwitch(v) + navSep + channelSwitch(v) : `<b>${esc(opts.title)}</b>`}</span>` +
       `<span class="vb-spacer"></span>` +
-      `<span class="vb-pulse vb-dotlabel" data-tone="${tone}"><i class="vb-dot"></i>${esc(label)}</span>` +
-      (lastAt ? `<span class="vb-ago" title="last activity">${esc(ago(lastAt))}</span>` : "") +
+      `<span class="vb-pulse vb-dotlabel" data-tone="${tone}" title="${esc(label)}${lastAt ? ` · last activity ${esc(ago(lastAt))}` : ""}"><i class="vb-dot"></i>${lastAt && tone === "ok" ? esc(ago(lastAt)) : esc(label)}</span>` +
       (opts.onAction
-        ? `<span class="vb-vr" aria-hidden="true"></span>` +
-          `<button class="vb-ghost" data-act="refresh" aria-busy="${st.busy}" title="Refresh">${icon("refresh")}<span>Refresh</span></button>` +
+        ? `<button class="vb-ghost vb-icon" data-act="refresh" aria-busy="${st.busy}" title="Refresh" aria-label="Refresh">${icon("refresh")}</button>` +
           `<button class="vb-ghost vb-btn" data-act="open-board" title="Open the board in a larger view">${icon("open")}<span>Open board</span></button>`
         : "")
     );
@@ -499,8 +544,11 @@ export function mountBoardView(el, options = {}) {
     const v = st.view;
     // A channel with no tasks gets no rail: four zeros are dead space, not information.
     if (!isInline() || !v || v.sections || !v.tasks?.list?.length) return (r.innerHTML = "");
-    const n = stageCounts(v.tasks.list);
-    r.innerHTML = STAGES.map(
+    r.innerHTML = stageRail(v.tasks.list);
+  }
+  function stageRail(list) {
+    const n = stageCounts(list);
+    return STAGES.map(
       ([id, label, , tone], i) =>
         (i ? `<span class="vb-stage-line" aria-hidden="true"></span>` : "") +
         `<button class="vb-stage" data-act="stage" data-stage="${id}" aria-pressed="${st.stage === id}" data-empty="${!n[id]}" title="${n[id] ? `Show ${label.toLowerCase()} tasks` : `No ${label.toLowerCase()} tasks`}">` +
@@ -513,10 +561,10 @@ export function mountBoardView(el, options = {}) {
     const k = t.task;
     const tone = OPEN_TASK_STATES.has(k.state) ? TASK_TONE[k.state] : "ok";
     const open = st.open.has(t.id);
-    const who = k.claim ? actorName(k.claim.actor) : k.for ? `for ${actorName(k.for)}` : k.owner ? actorName(k.owner) : t.author?.name;
-    const why = k.blocked ? (k.blocked.kind || "").replace(/_/g, " ") || "blocked" : k.needs?.length && k.state === "waiting" ? `needs ${k.needs.map((x) => `#${x}`).join(" ")}` : "";
-    const lease = k.state === "claimed" && k.claim ? leaseMeta(k, t.id) : "";
-    const meta = lease || `<span class="vb-line-state">${[TASK_LABEL[k.state] || k.state, who, why].filter(Boolean).map(esc).join('<span class="vb-sep"> · </span>')}</span>`;
+    const actor = k.claim?.actor || k.for || k.owner || "";
+    const why = k.blocked ? esc((k.blocked.kind || "").replace(/_/g, " ") || "blocked") : k.needs?.length && k.state === "waiting" ? `needs ${k.needs.map((x) => `#${esc(shortId(x))}`).join(" ")}` : "";
+    const lease = k.state === "claimed" && k.claim ? leaseMeta(k, t.id, { compact: true }) : "";
+    const meta = lease || `<span class="vb-line-state">${[esc(TASK_LABEL[k.state] || k.state), actor ? who(actor, k.for && !k.claim ? "for " : "") : esc(t.author?.name || ""), why].filter(Boolean).join('<span class="vb-sep"> · </span>')}</span>`;
     // The line carries the primary move (Claim, Renew · Complete, Unblock, Reopen); opening it shows every action under the thread.
     const PRIMARY = new Set(["claim", "renew", "complete", "unblock", "reopen"]);
     const acts = canTask() && k.source !== "block" && !open ? taskActions(t).filter((b) => PRIMARY.has(b.match(/data-op="(\w+)"/)?.[1])) : [];
@@ -525,8 +573,8 @@ export function mountBoardView(el, options = {}) {
     return (
       `<div class="vb-line" role="button" tabindex="0" data-act="select" data-thread="${esc(t.id)}" data-state="${esc(k.state)}" data-selected="${st.selected === t.id}" aria-expanded="${open}"${note ? ` title="${esc(note)}"` : ""}>` +
       `<span class="vb-line-dot"${tone ? ` data-tone="${tone}"` : ""}><i class="vb-dot"></i></span>` +
-      `<span class="vb-line-id">#${esc(t.id)}</span>` +
-      `<span class="vb-line-title">${esc(firstLine(t.text) || (t.blocks?.[0] ? registry.summarize(t.blocks[0]) : "(no text)"))}</span>` +
+      idTok(t.id, "vb-line-id") +
+      `<span class="vb-line-title">${esc(titleOf(t))}</span>` +
       `<span class="vb-line-meta">${meta}</span>` +
       (acts.length ? `<span class="vb-taskbar vb-line-acts" data-task="${esc(t.id)}">${acts.join('<span class="vb-sep">·</span>')}</span>` : "") +
       (form ? `<div class="vb-line-form">${form}</div>` : "") +
@@ -558,14 +606,17 @@ export function mountBoardView(el, options = {}) {
       .join("")}</div>`;
   }
 
+  /* The switchboard reads top-down by what needs a hand: live leases, then what's stuck, then the
+     queue, then what waits on others, then what settled. */
   const LANES = [
-    ["blocked", "Blocked"],
-    ["claimed", "Active"],
-    ["ready", "Queued"],
-    ["waiting", "Waiting"],
-    ["done", "Done"],
+    ["claimed", "Claimed", "Leases ticking"],
+    ["blocked", "Blocked", "Needs a person"],
+    ["ready", "Ready", "Free to claim"],
+    ["waiting", "Waiting", "On dependencies"],
+    ["done", "Done", ""],
   ];
-  function taskCardItem(t) {
+  const DONE_SHOWN = 4;
+  function taskCardItem(t, list = []) {
     if (t.task?.source === "block" && t.task.block) {
       const open = !isWide() && st.open.has(t.id);
       return (
@@ -575,20 +626,34 @@ export function mountBoardView(el, options = {}) {
         `</div>`
       );
     }
-    return t.task ? flightRow(t) : thread(t);
+    return t.task ? flightRow(t, list) : thread(t);
   }
   function taskLanes(list) {
-    return newTaskComposer() + taskLaneGroups(list);
+    const head = list.length ? `<div class="vb-sb-head"><nav class="vb-sb-rail" aria-label="Task stages">${stageRail(list)}</nav>${newTaskComposer()}</div>` : newTaskComposer();
+    return head + taskLaneGroups(list);
   }
   function taskLaneGroups(list) {
     if (!list.length) return `<div class="vb-empty">No tasks in #${esc(st.view.channel)}. Tasks are threads the board keeps a state for: <span class="vb-mono">vb tasks create ${esc(st.view.channel)} "…"</span></div>`;
+    const stage = stageOf(st.stage);
     const lane = (t) => (OPEN_TASK_STATES.has(t.task.state) ? t.task.state : "done");
-    return LANES.map(([id, label]) => {
-      const ts = list.filter((t) => lane(t) === id);
+    const html = LANES.map(([id, label, hint]) => {
+      let ts = list.filter((t) => lane(t) === id && (!stage || stage[2](t.task.state)));
       if (!ts.length) return "";
-      const tone = id === "done" ? "ok" : TASK_TONE[id];
-      return `<div class="vb-group"><span class="vb-dotlabel"${tone ? ` data-tone="${tone}"` : ""}><i class="vb-dot"></i></span><span class="vb-eyebrow">${label}</span><span class="vb-count">${ts.length}</span></div><div class="vb-rows">${ts.map((t) => taskCardItem(t)).join("")}</div>`;
+      const n = ts.length;
+      let more = "";
+      if (id === "done") {
+        ts = ts.slice().sort((a, b) => String(b.lastAt || b.createdAt).localeCompare(String(a.lastAt || a.createdAt)));
+        if (!st.showAll && !stage && n > DONE_SHOWN) {
+          more = `<button class="vb-more vb-lane-more" data-act="show-all">${n - DONE_SHOWN} more done</button>`;
+          ts = ts.slice(0, DONE_SHOWN);
+        }
+      }
+      return (
+        `<section class="vb-lane" data-lane="${id}"><div class="vb-group"><span class="vb-eyebrow">${label}</span><span class="vb-count">${n}</span>${hint ? `<span class="vb-group-meta">${hint}</span>` : ""}</div>` +
+        `<div class="vb-rows">${ts.map((t) => taskCardItem(t, list)).join("")}${more}</div></section>`
+      );
     }).join("");
+    return html || `<div class="vb-empty">No ${esc(stage[1].toLowerCase())} tasks in #${esc(st.view.channel)}.</div>`;
   }
 
   function overviewView(v) {
@@ -612,54 +677,16 @@ export function mountBoardView(el, options = {}) {
       stats.map((s) => `<div class="vb-ov-stat"${s.tone ? ` data-tone="${s.tone}"` : ""}><b>${s.n}</b><span>${s.tone ? `<i class="vb-dot"></i>` : ""}${s.l}</span></div>`).join("") +
       `</div>`;
 
-    const activeSection = openTasks.length
-      ? `<div class="vb-group"><span class="vb-eyebrow">In flight</span><span class="vb-count">${openTasks.length}</span></div>` +
-        `<div class="vb-rows">${openTasks.map((t) => taskCardItem(t)).join("")}</div>`
+    const order = ["claimed", "blocked", "ready", "waiting"];
+    const inFlight = openTasks.slice().sort((a, b) => order.indexOf(a.task.state) - order.indexOf(b.task.state));
+    const activeSection = inFlight.length
+      ? `<div class="vb-group"><span class="vb-eyebrow">In flight</span><span class="vb-count">${inFlight.length}</span></div>` +
+        `<div class="vb-rows">${inFlight.map((t) => taskCardItem(t, tasks)).join("")}</div>`
       : "";
-
-    // Trailing activity: newest events across threads + replies as crisp 1-line items
-    const events = [];
-    for (const t of threads) {
-      const latest = t.replies?.length ? t.replies[t.replies.length - 1] : t;
-      const isTask = Boolean(t.task);
-      const tone = isTask ? (OPEN_TASK_STATES.has(t.task.state) ? TASK_TONE[t.task.state] : "ok") : "";
-      const kind = isTask
-        ? (t.task.block?.data?.taskId ? `${t.task.block.data.taskId} · ${t.task.block.data.status || t.task.state}` : (TASK_LABEL[t.task.state] || t.task.state))
-        : t.replyCount
-          ? `${t.replyCount} repl${t.replyCount === 1 ? "y" : "ies"}`
-          : "post";
-      const summary =
-        (isTask && t.task.block?.data?.title) ||
-        firstLine(latest.text) ||
-        firstLine(t.text) ||
-        (t.blocks?.[0] ? registry.summarize(t.blocks[0]) : "(update)");
-      events.push({
-        id: t.id,
-        at: t.lastAt || t.createdAt || "",
-        actor: latest.author?.name || t.author?.name || "",
-        kind,
-        tone,
-        summary,
-      });
-    }
-    events.sort((a, b) => String(b.at).localeCompare(String(a.at)));
-
+    const acts = activityRows(v);
     const activitySection =
-      `<div class="vb-group"><span class="vb-eyebrow">Trailing activity</span><span class="vb-count">${events.length}</span><span class="vb-spacer"></span>${lastAt ? `<span class="vb-group-meta">last ${esc(ago(lastAt))}</span>` : ""}</div>` +
-      (events.length
-        ? `<div class="vb-activity">${events
-            .map(
-              (e) =>
-                `<button type="button" class="vb-act-row" data-act="select" data-thread="${esc(e.id)}" data-selected="${st.selected === e.id}">` +
-                `<span class="vb-act-dot"${e.tone ? ` data-tone="${e.tone}"` : ""}><i class="vb-dot"></i></span>` +
-                `<span class="vb-act-kind">${esc(e.kind)}</span>` +
-                `<span class="vb-act-sum">${esc(e.summary)}</span>` +
-                `<span class="vb-act-actor">${esc(e.actor)}</span>` +
-                `<span class="vb-act-time">${esc(ago(e.at))}</span>` +
-                `</button>`,
-            )
-            .join("")}</div>`
-        : `<div class="vb-empty">No activity in #${esc(v.channel)} yet.</div>`);
+      `<div class="vb-group"><span class="vb-eyebrow">Recent activity</span><span class="vb-spacer"></span>${lastAt ? `<span class="vb-group-meta">last ${esc(ago(lastAt))}</span>` : ""}</div>` +
+      (acts.length ? `<div class="vb-activity">${acts.join("")}</div>` : `<div class="vb-empty">No activity in #${esc(v.channel)} yet.</div>`);
 
     return strip + activeSection + activitySection;
   }
@@ -672,7 +699,7 @@ export function mountBoardView(el, options = {}) {
         id: t.id,
         at: t.lastAt || t.createdAt || "",
         actor: latest.author?.name || t.author?.name || "",
-        kind: isTask ? (TASK_LABEL[t.task.state] || t.task.state) : t.replyCount ? `${t.replyCount} repl${t.replyCount === 1 ? "y" : "ies"}` : "post",
+        kind: isTask ? (t.task.block?.data?.taskId ? `${t.task.block.data.taskId} · ${t.task.block.data.status || t.task.state}` : TASK_LABEL[t.task.state] || t.task.state) : t.replyCount ? `${t.replyCount} repl${t.replyCount === 1 ? "y" : "ies"}` : "post",
         tone: isTask ? (OPEN_TASK_STATES.has(t.task.state) ? TASK_TONE[t.task.state] : "ok") : "",
         summary: (isTask && t.task.block?.data?.title) || firstLine(latest.text) || firstLine(t.text) || (t.blocks?.[0] ? registry.summarize(t.blocks[0]) : "(update)"),
       };
@@ -683,7 +710,7 @@ export function mountBoardView(el, options = {}) {
         `<button type="button" class="vb-act-row" data-act="select" data-thread="${esc(e.id)}" data-selected="${st.selected === e.id}">` +
         `<span class="vb-act-dot"${e.tone ? ` data-tone="${e.tone}"` : ""}><i class="vb-dot"></i></span>` +
         `<span class="vb-act-kind">${esc(e.kind)}</span><span class="vb-act-sum">${esc(e.summary)}</span>` +
-        `<span class="vb-act-actor">${esc(e.actor)}</span><span class="vb-act-time">${esc(ago(e.at))}</span></button>`,
+        `<span class="vb-act-actor">${esc(e.actor)}</span>${stamp(e.at, "vb-act-time")}</button>`,
     );
   }
 
@@ -693,7 +720,7 @@ export function mountBoardView(el, options = {}) {
     const total = (v.threads || []).length;
     const flight = open.length ? lineLabel("In flight", open.length) + `<div class="vb-lines">${open.map(lineRow).join("")}</div>` : "";
     const trail = acts.length
-      ? lineLabel("Trailing activity", "", total > acts.length ? `<button type="button" class="vb-linehead-more" data-act="lens" data-lens="threads">All ${total} threads</button>` : "") + `<div class="vb-activity">${acts.join("")}</div>`
+      ? lineLabel("Recent activity", "", total > acts.length ? `<button type="button" class="vb-linehead-more" data-act="lens" data-lens="threads">All ${total} threads</button>` : "") + `<div class="vb-activity">${acts.join("")}</div>`
       : `<div class="vb-empty">No activity in #${esc(v.channel)} yet.</div>`;
     return flight + trail;
   }
@@ -719,12 +746,12 @@ export function mountBoardView(el, options = {}) {
       return `<div class="vb-section" data-type="status-strip">${head("Status", x.lastAt ? `last ${esc(ago(x.lastAt))}` : "")}${body}</div>`;
     }
     if (s.type === "task-list") {
-      body = s.threads.length ? s.threads.map((t) => row(t, { side: t.task?.needs?.length ? `needs ${t.task.needs.map((n) => `#${n}`).join(" ")}` : "" })).join("") : `<div class="vb-empty">No matching tasks.</div>`;
+      body = s.threads.length ? s.threads.map((t) => row(t, { side: t.task?.needs?.length ? `needs ${t.task.needs.map((n) => `#${shortId(n)}`).join(" ")}` : "" })).join("") : `<div class="vb-empty">No matching tasks.</div>`;
       return `<div class="vb-section" data-type="task-list">${head("Tasks", esc(filterText))}${body}</div>`;
     }
     if (s.type === "thread-focus") {
       body = s.thread ? thread(s.thread, { full: true }) : `<div class="vb-empty">Message ${esc(s.messageId)} wasn't found.</div>`;
-      return `<div class="vb-section" data-type="thread-focus">${head("Thread", s.thread ? `#${esc(s.thread.id)}` : "")}${body}</div>`;
+      return `<div class="vb-section" data-type="thread-focus">${head("Thread", s.thread ? idTok(s.thread.id) : "")}${body}</div>`;
     }
     if (s.type === "attachment-strip") return `<div class="vb-section" data-type="attachment-strip">${head("Files", `${s.attachments.length}`)}${tiles(s.attachments, { strip: true })}</div>`;
     body = s.threads.length ? s.threads.map((t) => thread(t)).join("") : `<div class="vb-empty">Nothing here yet.</div>`;
@@ -761,14 +788,16 @@ export function mountBoardView(el, options = {}) {
     const v = st.view;
     if (!v) return ($("head").innerHTML = `<span class="vb-title"><b>${st.loading ? "Loading…" : ""}</b></span>`);
     const c = v.tasks?.counts || {};
-    const counts = { overview: "", feed: v.threads.length, tasks: v.tasks?.list?.length || 0, threads: v.threads.length, attachments: v.attachments?.length || 0 };
+    // Feed and Threads count the same threads: one number (on Threads) says it.
+    const counts = { overview: "", feed: "", tasks: v.tasks?.list?.length || 0, threads: v.threads.length, attachments: v.attachments?.length || 0 };
     const seg = v.sections
       ? `<span class="vb-headmeta">viewSpec@1 · ${esc(v.spec.layout)}</span>`
-      : `<div class="vb-seg" role="group" aria-label="Lens">${LENSES.map((l) => `<button data-act="lens" data-lens="${l.id}" aria-pressed="${st.lens === l.id}">${l.label}${counts[l.id] !== "" ? `<i>${counts[l.id]}</i>` : ""}</button>`).join("")}</div>`;
-    const meta = !v.sections && c.open ? `<span class="vb-headmeta">${c.open} open${c.claimed ? ` <span class="vb-sep">·</span> ${c.claimed} claimed` : ""}${c.blocked ? ` <span class="vb-sep">·</span> ${c.blocked} blocked` : ""}</span>` : "";
-    const title = v.sections && v.spec.title ? `<b>${esc(v.spec.title)}</b><span class="vb-dim">#${esc(v.channel)}</span>` : `<span class="vb-dim">${esc(boardName(v))}</span><span class="vb-crumb-sep">/</span><b>#${esc(v.channel)}</b>`;
+      : `<div class="vb-seg" role="group" aria-label="Lens">${LENSES.map((l) => `<button data-act="lens" data-lens="${l.id}" aria-pressed="${st.lens === l.id}">${l.label}${counts[l.id] ? `<i>${counts[l.id]}</i>` : ""}</button>`).join("")}</div>`;
+    const meta = !v.sections && c.open && st.lens !== "tasks" ? `<span class="vb-headmeta">${c.open} open${c.claimed ? ` <span class="vb-sep">·</span> ${c.claimed} claimed` : ""}${c.blocked ? ` <span class="vb-sep">·</span> ${c.blocked} blocked` : ""}</span>` : "";
+    // The board already heads the channel column (or the top bar when narrow): the title is the channel.
+    const title = v.sections && v.spec.title ? `<b>${esc(v.spec.title)}</b><span class="vb-dim">#${esc(v.channel)}</span>` : `<b>#${esc(v.channel)}</b>`;
     if (isInline() && !v.sections) {
-      const tabs = `<div class="vb-tabs" role="tablist" aria-label="Lens">${LENSES.map((l) => `<button role="tab" data-act="lens" data-lens="${l.id}" aria-selected="${st.lens === l.id}">${l.label}${counts[l.id] !== "" && counts[l.id] ? `<i>${counts[l.id]}</i>` : ""}</button>`).join("")}</div>`;
+      const tabs = `<div class="vb-tabs" role="tablist" aria-label="Lens">${LENSES.map((l) => `<button role="tab" data-act="lens" data-lens="${l.id}" aria-selected="${st.lens === l.id}">${l.label}${counts[l.id] ? `<i>${counts[l.id]}</i>` : ""}</button>`).join("")}</div>`;
       const stage = stageOf(st.stage);
       const filter = stage ? `<button type="button" class="vb-filter" data-act="stage" data-stage="${stage[0]}" title="Clear filter">${stage[1]} only<span class="vb-sep">·</span>clear</button>` : "";
       return ($("head").innerHTML = `${tabs}<span class="vb-spacer"></span>${filter}`);
@@ -843,7 +872,7 @@ export function mountBoardView(el, options = {}) {
     f.hidden = false;
     const focused = f.contains(document.activeElement);
     f.innerHTML =
-      (st.replyTo ? `<div class="vb-replying">Replying to <b>${esc(st.replyTo.author)}</b> · #${esc(st.replyTo.id)}<button type="button" data-act="cancel-reply" title="Cancel reply">${icon("close")}</button></div>` : "") +
+      (st.replyTo ? `<div class="vb-replying">Replying to <b>${esc(st.replyTo.author)}</b><button type="button" data-act="cancel-reply" title="Cancel reply">${icon("close")}</button></div>` : "") +
       (isInline()
         ? `<div class="vb-compose vb-compose-line"><textarea rows="1" name="text" placeholder="${st.replyTo ? "Reply in thread…" : `Post to #${esc(v.channel)}${canTask() ? " or /task to add a task" : ""}…`}" aria-label="Message">${esc(st.draft)}</textarea><button class="vb-send vb-btn" type="button" data-act="form-submit" ${st.draft.trim() ? "" : "disabled"}>${st.replyTo ? "Reply" : "Send"}${icon("arrow")}</button></div>`
         : `<div class="vb-compose"><textarea rows="1" name="text" placeholder="${st.replyTo ? "Reply in thread…" : `Message # ${esc(v.channel)}…`}" aria-label="Message">${esc(st.draft)}</textarea><button class="vb-send" type="button" data-act="form-submit" ${st.draft.trim() ? "" : "disabled"}>Send</button></div>`);
@@ -863,7 +892,6 @@ export function mountBoardView(el, options = {}) {
     const src = v?.source ? `${v.source.mode}${v.source.url && v.source.mode !== "memory" ? ` · ${v.source.url.replace(/^https?:\/\//, "")}` : ""}` : "";
     $("status").innerHTML =
       `<span class="vb-dotlabel" data-tone="${tone}"><i class="vb-dot"></i>${esc(label)}</span>` +
-      (v?.channel ? `<span class="vb-sep">·</span><span class="vb-status-chan">#${esc(v.channel)}</span>` : "") +
       (src ? `<span class="vb-sep">·</span><span class="vb-hide-narrow">${esc(src)}</span>` : "") +
       `<span class="vb-spacer"></span>` +
       (v?.fetchedAt ? `<span>${esc(when(v.fetchedAt).split(" · ")[0])}</span>` : "");
@@ -912,9 +940,14 @@ export function mountBoardView(el, options = {}) {
 
   /* Lease clocks tick in place: only text nodes change, nothing re-renders. */
   const clock = setInterval(() => {
+    const now = Date.now();
     for (const n of root.querySelectorAll("[data-until]")) {
-      const next = leaseLeft(n.dataset.until);
+      const next = leaseLeft(n.dataset.until, now, n.dataset.fmt);
       if (n.textContent !== next) n.textContent = next;
+    }
+    for (const n of root.querySelectorAll("[data-meter]")) {
+      const share = leaseShare(n.dataset.meter, Number(n.dataset.lease), now);
+      if (share != null) n.style.width = `${(share * 100).toFixed(1)}%`;
     }
   }, 1000);
 
@@ -1022,7 +1055,7 @@ export function mountBoardView(el, options = {}) {
           return;
         }
         const label = { claim: "Claimed", renew: "Renewed", unblock: "Unblocked", reopen: "Reopened" }[op] || op;
-        return taskAct({ type: "task", op, taskId: id }, (out) => `${label} #${id}${out?.lease?.epoch ? ` · epoch ${out.lease.epoch}` : ""}`);
+        return taskAct({ type: "task", op, taskId: id }, (out) => `${label} #${shortId(id)}${out?.lease?.epoch ? ` · epoch ${out.lease.epoch}` : ""}`);
       }
       case "task-kind":
         if (st.taskForm) st.taskForm.kind = t.dataset.kind;
@@ -1138,7 +1171,7 @@ export function mountBoardView(el, options = {}) {
     if (op === "release" && text) action.reason = text;
     st.taskForm = null;
     st.taskDraft = "";
-    const out = await taskAct(action, () => `${{ block: "Blocked", complete: "Completed", release: "Released" }[op]} #${id}`);
+    const out = await taskAct(action, () => `${{ block: "Blocked", complete: "Completed", release: "Released" }[op]} #${shortId(id)}`);
     // A failed write leaves the form closed: the toast says why, and a lost claim has nothing left to settle.
     if (!out) render();
   }

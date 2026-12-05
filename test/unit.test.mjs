@@ -156,3 +156,21 @@ test("lease helpers: seconds from lease / ttl / leaseMs; labels from object, k=v
   assert.deepEqual(labelObject({ step: 1 }), { step: "1" });
   assert.equal(labelObject(""), undefined);
 });
+
+test("hosted ids and raw actor ids read short; the full id stays available", async () => {
+  const { shortId, actorLabel, trimOpaque } = await import("../lib/blocks.mjs");
+  assert.equal(shortId("16"), "16");
+  assert.equal(shortId("msg_24a3b3f9-4d9b-4b19-8a11-078637a084a3_1"), "24a3b3");
+  assert.equal(shortId("24a3b3f9-4d9b-4b19-8a11-078637a084a3"), "24a3b3");
+  assert.equal(actorLabel("vercel:user:04lzwkEAqqDNzBbIcwbzhYNh"), "04lzwk…");
+  assert.equal(actorLabel("vercel:user:u_1+claude"), "claude");
+  assert.equal(actorLabel("board:client:ada"), "ada");
+  assert.equal(trimOpaque("release-notes-writer"), "release-notes-writer", "words with dashes are names, not ids");
+  const m = normalizeMessage({ id: "msg_x", text: "hi", by: { actor: "vercel:user:04lzwkEAqqDNzBbIcwbzhYNh" } });
+  assert.equal(m.author.name, "04lzwk…");
+  assert.equal(m.author.id, "vercel:user:04lzwkEAqqDNzBbIcwbzhYNh");
+  assert.equal(filterThreads([toThread({ id: "1", text: "x", by: { actor: "vercel:user:04lzwkEAqqDNzBbIcwbzhYNh" } })], { by: "04lzwkEAqqDNzBbIcwbzhYNh" }).length, 1, "filters still match the full id");
+  const html = renderTask({ state: "waiting", owner: "vercel:user:04lzwkEAqqDNzBbIcwbzhYNh", needs: ["task_9f8e7d6c-1111-2222-3333-444455556666"] });
+  assert.match(html, /title="vercel:user:04lzwkEAqqDNzBbIcwbzhYNh">04lzwk…</);
+  assert.match(html, /title="#task_9f8e7d6c-[^"]+">#9f8e7d</);
+});
