@@ -15,7 +15,7 @@
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://arach.github.io/vb-board/" />
-    <meta property="og:image" content="https://arach.github.io/vb-board/media/vb-pane-overview.png" />
+    <meta property="og:image" content="https://arach.github.io/vb-board/media/poster.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -224,6 +224,51 @@
         height: 100%;
         object-fit: contain;
         background: #000;
+      }
+
+      .play-overlay {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(7, 8, 9, 0.18);
+        border: 0;
+        cursor: pointer;
+        transition: background 180ms ease, opacity 180ms ease;
+      }
+
+      .play-overlay:hover {
+        background: rgba(7, 8, 9, 0.06);
+      }
+
+      .play-overlay.hidden {
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .play-btn {
+        width: 78px;
+        height: 78px;
+        border-radius: 50%;
+        background: rgba(9, 9, 11, 0.86);
+        border: 1.5px solid var(--amber);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65);
+        transition: transform 160ms ease, background 160ms ease;
+      }
+
+      .play-overlay:hover .play-btn {
+        transform: scale(1.06);
+        background: rgba(17, 18, 22, 0.94);
+      }
+
+      .play-btn svg {
+        width: 26px;
+        height: 26px;
+        margin-left: 4px;
       }
 
       /* Agent-framed install section */
@@ -516,9 +561,16 @@
             <span>REAL CAPTURES · ZERO MOCKED UI</span>
           </div>
           <div class="video-wrap">
-            <video controls playsinline preload="metadata" poster="media/poster.png">
+            <video id="intro-video" controls playsinline preload="metadata" poster="media/poster.png">
               <source src="media/vb-board-intro.mp4" type="video/mp4" />
             </video>
+            <button id="play-overlay" class="play-overlay" type="button" aria-label="Play intro film">
+              <span class="play-btn">
+                <svg viewBox="0 0 24 24" fill="#e2a94c" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M8 5.14v14l11-7-11-7z" />
+                </svg>
+              </span>
+            </button>
           </div>
         </div>
       </section>
@@ -646,6 +698,16 @@
     </main>
 
     <script>
+      const introVideo = document.getElementById("intro-video");
+      const playOverlay = document.getElementById("play-overlay");
+      if (introVideo && playOverlay) {
+        playOverlay.addEventListener("click", () => {
+          introVideo.play();
+        });
+        introVideo.addEventListener("play", () => playOverlay.classList.add("hidden"));
+        introVideo.addEventListener("ended", () => playOverlay.classList.remove("hidden"));
+      }
+
       document.querySelectorAll(".tab").forEach((btn) => {
         btn.addEventListener("click", () => {
           const target = btn.getAttribute("data-tab");
