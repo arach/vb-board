@@ -444,10 +444,9 @@ export function mountBoardView(el, options = {}) {
           .join("")}</span>`
       : "";
 
-  /* The switchboard row. Left: state dot. Middle: title, then who · why · needs · replies · id.
-     Right, a fixed column that says what the task is doing now: a ticking lease clock over its epoch
-     (accent and a 1px meter when the lease is yours), or the one move it waits for (Claim, Unblock,
-     Reopen), or when it settled. Your lease's settling actions sit under it on a hairline. */
+  /* The terminal-chic task row: flat 6px state mark, title, then mono who · why · needs · replies · #id.
+     Right column carries the one move it waits for (Claim, Unblock, Reopen) or clean holder/epoch metadata
+     (no noisy countdown clocks or progress bars). */
   function flightRow(t, list = []) {
     const k = t.task;
     const tone = toneOf(k);
@@ -460,11 +459,9 @@ export function mountBoardView(el, options = {}) {
     const bar = open ? "" : taskBar(t, { lease: false, skip: SIDE });
     let side = "";
     if (l) {
-      const share = l.mine ? leaseShare(k.claim.until, l.held?.lease) : null;
       side =
-        `<span class="vb-clock"${l.mine ? ` data-mine="true"` : ""} title="${esc(l.mine ? "your lease" : `held by ${k.claim.actor}`)}"><b data-until="${esc(k.claim.until)}" data-fmt="clock">${esc(leaseLeft(k.claim.until, Date.now(), "clock"))}</b>` +
-        `<small>${l.held && !l.mine ? `your epoch ${esc(l.held.epoch)} lapsed` : `epoch ${esc(l.epoch)}`}</small>` +
-        (share != null ? `<span class="vb-meter" aria-hidden="true"><i data-meter="${esc(k.claim.until)}" data-lease="${esc(l.held.lease)}" style="width:${(share * 100).toFixed(1)}%"></i></span>` : "") +
+        `<span class="vb-clock"${l.mine ? ` data-mine="true"` : ""} title="${esc(l.mine ? "your lease" : `held by ${k.claim.actor}`)}">` +
+        `<small>${l.held && !l.mine ? `epoch ${esc(l.held.epoch)} lapsed` : `epoch ${esc(l.epoch)}`}</small>` +
         `</span>`;
     }
     if (sideActs.length) side += `<span class="vb-taskbar vb-sb-acts" data-task="${esc(t.id)}">${sideActs.join('<span class="vb-sep">·</span>')}</span>`;
@@ -656,39 +653,90 @@ export function mountBoardView(el, options = {}) {
     return html || `<div class="vb-empty">No ${esc(stage[1].toLowerCase())} tasks in #${esc(st.view.channel)}.</div>`;
   }
 
+  function terminalRow(t, list, { compact = false } = {}) {
+    const k = t.task;
+    const actor = k.claim?.actor || k.for || k.owner || "";
+    const note = k.blocked ? `${k.blocked.kind ? `${k.blocked.kind.replace(/_/g, " ")}: ` : ""}${k.blocked.reason || ""}` : k.result || k.reason || "";
+    const sig =
+      k.state === "blocked" || k.state === "failed" ? "stuck"
+      : k.state === "ready" && k.for ? "you"
+      : k.state === "claimed" ? "moving"
+      : k.state === "ready" ? "ready"
+      : k.state === "waiting" ? "gated"
+      : "done";
+    const SIDE = new Set(["claim", "unblock", "reopen"]);
+    const acts = canTask() && k.source !== "block" ? taskActions(t).filter((b) => SIDE.has(b.match(/data-op="(\w+)"/)?.[1])) : [];
+    const open = !isWide() && st.open.has(t.id);
+    const meta = [
+      actor ? who(actor, k.for && !k.claim ? "for " : "") : "",
+      k.state === "claimed" && k.epoch ? `<span class="vb-mono">e${esc(k.epoch)}</span>` : "",
+      note ? `<span class="vb-trow-note" title="${esc(note)}">${esc(note)}</span>` : "",
+      needsHtml(k, list),
+      t.replyCount ? `<span class="vb-mono">${t.replyCount}r</span>` : "",
+      idTok(t.id),
+    ].filter(Boolean);
+    return (
+      `<div class="vb-trow${compact ? " vb-trow-col" : ""}" role="button" tabindex="0" data-act="select" data-thread="${esc(t.id)}" data-state="${esc(k.state)}" data-selected="${st.selected === t.id}" aria-expanded="${open}">` +
+      `<i class="vb-tsig" data-s="${sig}" aria-hidden="true"></i>` +
+      `<span class="vb-trow-body"><span class="vb-trow-title">${esc(titleOf(t))}</span>` +
+      `<span class="vb-trow-meta">${meta.join('<span class="vb-sep">·</span>')}</span></span>` +
+      (acts.length ? `<span class="vb-taskbar vb-trow-acts" data-task="${esc(t.id)}">${acts.join('<span class="vb-sep">·</span>')}</span>` : stamp(t.lastAt || t.createdAt, "vb-trow-age")) +
+      (open ? `<div class="vb-row-open">${thread(t, { full: true })}</div>` : "") +
+      `</div>`
+    );
+  }
+
   function overviewView(v) {
     if (isInline()) return inlineOverview(v);
-    const threads = v.threads || [];
     const tasks = v.tasks?.list || [];
-    const openTasks = tasks.filter((t) => OPEN_TASK_STATES.has(t.task.state));
-    const doneCount = tasks.length - openTasks.length;
-    const people = new Set();
-    for (const t of threads) for (const m of [t, ...(t.replies || [])]) if (m.author?.handle) people.add(m.author.handle);
+    const threads = v.threads || [];
     const lastAt = threads.reduce((a, t) => (String(t.lastAt || "") > String(a) ? t.lastAt : a), "");
 
-    const stats = [
-      { n: openTasks.length, l: "active", tone: openTasks.length ? "accent" : "" },
-      { n: doneCount, l: "done", tone: doneCount ? "ok" : "" },
-      { n: threads.length, l: "threads", tone: "" },
-      { n: people.size, l: "contributors", tone: "" },
-    ];
-    const strip =
-      `<div class="vb-ov-strip">` +
-      stats.map((s) => `<div class="vb-ov-stat"${s.tone ? ` data-tone="${s.tone}"` : ""}><b>${s.n}</b><span>${s.tone ? `<i class="vb-dot"></i>` : ""}${s.l}</span></div>`).join("") +
-      `</div>`;
+    const waitingYou = tasks.filter((t) => t.task.state === "ready" && t.task.for);
+    const stuck = tasks.filter((t) => t.task.state === "blocked" || t.task.state === "failed");
+    const inProgress = tasks.filter((t) => t.task.state === "claimed");
+    const upNext = tasks.filter((t) => (t.task.state === "ready" && !t.task.for) || t.task.state === "waiting");
+    const done = tasks
+      .filter((t) => t.task.state === "completed" || t.task.state === "canceled")
+      .slice()
+      .sort((a, b) => String(b.lastAt || b.createdAt).localeCompare(String(a.lastAt || a.createdAt)));
 
-    const order = ["claimed", "blocked", "ready", "waiting"];
-    const inFlight = openTasks.slice().sort((a, b) => order.indexOf(a.task.state) - order.indexOf(b.task.state));
-    const activeSection = inFlight.length
-      ? `<div class="vb-group"><span class="vb-eyebrow">In flight</span><span class="vb-count">${inFlight.length}</span></div>` +
-        `<div class="vb-rows">${inFlight.map((t) => taskCardItem(t, tasks)).join("")}</div>`
+    const stripGroups = [];
+    if (waitingYou.length) {
+      stripGroups.push(
+        `<div class="vb-tstrip-group" data-lane="you"><div class="vb-tlabel">Waiting on you <b>${pad(waitingYou.length)}</b></div>` +
+        `<div class="vb-tstrip-rows">${waitingYou.map((t) => terminalRow(t, tasks)).join("")}</div></div>`,
+      );
+    }
+    if (stuck.length) {
+      stripGroups.push(
+        `<div class="vb-tstrip-group" data-lane="stuck"><div class="vb-tlabel">Stuck <b>${pad(stuck.length)}</b></div>` +
+        `<div class="vb-tstrip-rows">${stuck.map((t) => terminalRow(t, tasks)).join("")}</div></div>`,
+      );
+    }
+    const attentionStrip = stripGroups.length ? `<section class="vb-tstrip" aria-label="Needs attention">${stripGroups.join("")}</section>` : "";
+
+    const doneShown = !st.showAll && done.length > DONE_SHOWN ? done.slice(0, DONE_SHOWN) : done;
+    const doneMore = !st.showAll && done.length > DONE_SHOWN ? `<button type="button" class="vb-more vb-tmore" data-act="show-all">${done.length - DONE_SHOWN} more done</button>` : "";
+
+    const cols = tasks.length
+      ? `<section class="vb-tcols" aria-label="Board lanes">` +
+        `<div class="vb-tcol"><div class="vb-tcol-head"><span class="vb-tlabel">In progress <b>${pad(inProgress.length)}</b></span></div>` +
+        `<div class="vb-tcol-rows">${inProgress.length ? inProgress.map((t) => terminalRow(t, tasks, { compact: true })).join("") : `<div class="vb-tcol-empty">Nothing in progress</div>`}</div></div>` +
+        `<div class="vb-tcol"><div class="vb-tcol-head"><span class="vb-tlabel">Up next <b>${pad(upNext.length)}</b></span></div>` +
+        `<div class="vb-tcol-rows">${upNext.length ? upNext.map((t) => terminalRow(t, tasks, { compact: true })).join("") : `<div class="vb-tcol-empty">Queue is clear</div>`}</div></div>` +
+        `<div class="vb-tcol"><div class="vb-tcol-head"><span class="vb-tlabel">Done <b>${pad(done.length)}</b></span></div>` +
+        `<div class="vb-tcol-rows">${doneShown.length ? doneShown.map((t) => terminalRow(t, tasks, { compact: true })).join("") + doneMore : `<div class="vb-tcol-empty">Nothing settled yet</div>`}</div></div>` +
+        `</section>`
       : "";
-    const acts = activityRows(v);
-    const activitySection =
-      `<div class="vb-group"><span class="vb-eyebrow">Recent activity</span><span class="vb-spacer"></span>${lastAt ? `<span class="vb-group-meta">last ${esc(ago(lastAt))}</span>` : ""}</div>` +
-      (acts.length ? `<div class="vb-activity">${acts.join("")}</div>` : `<div class="vb-empty">No activity in #${esc(v.channel)} yet.</div>`);
 
-    return strip + activeSection + activitySection;
+    const acts = activityRows(v, 10);
+    const activitySection =
+      `<section class="vb-tact"><div class="vb-tact-head"><span class="vb-tlabel">Recent activity <b>${pad(threads.length)}</b></span><span class="vb-spacer"></span>${lastAt ? `<span class="vb-group-meta">last ${esc(ago(lastAt))}</span>` : ""}</div>` +
+      (acts.length ? `<div class="vb-activity">${acts.join("")}</div>` : `<div class="vb-empty">No activity in #${esc(v.channel)} yet.</div>`) +
+      `</section>`;
+
+    return attentionStrip + cols + activitySection;
   }
 
   function activityRows(v, limit = Infinity) {
@@ -790,19 +838,24 @@ export function mountBoardView(el, options = {}) {
     const c = v.tasks?.counts || {};
     // Feed and Threads count the same threads: one number (on Threads) says it.
     const counts = { overview: "", feed: "", tasks: v.tasks?.list?.length || 0, threads: v.threads.length, attachments: v.attachments?.length || 0 };
-    const seg = v.sections
-      ? `<span class="vb-headmeta">viewSpec@1 · ${esc(v.spec.layout)}</span>`
-      : `<div class="vb-seg" role="group" aria-label="Lens">${LENSES.map((l) => `<button data-act="lens" data-lens="${l.id}" aria-pressed="${st.lens === l.id}">${l.label}${counts[l.id] ? `<i>${counts[l.id]}</i>` : ""}</button>`).join("")}</div>`;
-    const meta = !v.sections && c.open && st.lens !== "tasks" ? `<span class="vb-headmeta">${c.open} open${c.claimed ? ` <span class="vb-sep">·</span> ${c.claimed} claimed` : ""}${c.blocked ? ` <span class="vb-sep">·</span> ${c.blocked} blocked` : ""}</span>` : "";
-    // The board already heads the channel column (or the top bar when narrow): the title is the channel.
-    const title = v.sections && v.spec.title ? `<b>${esc(v.spec.title)}</b><span class="vb-dim">#${esc(v.channel)}</span>` : `<b>#${esc(v.channel)}</b>`;
     if (isInline() && !v.sections) {
       const tabs = `<div class="vb-tabs" role="tablist" aria-label="Lens">${LENSES.map((l) => `<button role="tab" data-act="lens" data-lens="${l.id}" aria-selected="${st.lens === l.id}">${l.label}${counts[l.id] ? `<i>${counts[l.id]}</i>` : ""}</button>`).join("")}</div>`;
       const stage = stageOf(st.stage);
       const filter = stage ? `<button type="button" class="vb-filter" data-act="stage" data-stage="${stage[0]}" title="Clear filter">${stage[1]} only<span class="vb-sep">·</span>clear</button>` : "";
       return ($("head").innerHTML = `${tabs}<span class="vb-spacer"></span>${filter}`);
     }
-    $("head").innerHTML = `<button class="vb-title" data-act="menu-title">${title}${icon("chevron")}</button><span class="vb-spacer"></span>${meta}${seg}`;
+    const tabs = v.sections
+      ? `<span class="vb-headmeta">viewSpec@1 · ${esc(v.spec.layout)}</span>`
+      : `<div class="vb-tabs vb-tabs-pane" role="tablist" aria-label="Lens">${LENSES.map((l) => `<button role="tab" data-act="lens" data-lens="${l.id}" aria-selected="${st.lens === l.id}">${l.label}${counts[l.id] ? `<i>${pad(counts[l.id])}</i>` : ""}</button>`).join("")}</div>`;
+    const tally = !v.sections && (c.open || c.blocked)
+      ? `<span class="vb-headmeta">${c.claimed ? `<b>${pad(c.claimed)}</b> in progress` : ""}${c.blocked ? `${c.claimed ? ` <span class="vb-sep">·</span> ` : ""}<b>${pad(c.blocked)}</b> stuck` : ""}${c.open && !c.claimed && !c.blocked ? `<b>${pad(c.open)}</b> open` : ""}</span>`
+      : "";
+    const title = v.sections && v.spec.title
+      ? `<b>${esc(v.spec.title)}</b><span class="vb-dim">#${esc(v.channel)}</span>`
+      : `${MARK}<b>${esc(boardName(v) || opts.title)}</b><span class="vb-crumb-sep" aria-hidden="true">/</span><span class="vb-head-chan">#${esc(v.channel)}</span>`;
+    $("head").innerHTML =
+      `<div class="vb-head-top"><button type="button" class="vb-title vb-title-tc" data-act="menu-title">${title}${icon("chevron")}</button><span class="vb-spacer"></span>${tally}</div>` +
+      `<div class="vb-head-tabs">${tabs}</div>`;
   }
 
   function renderList() {
