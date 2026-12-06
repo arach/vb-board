@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Standalone Vercel Board viewer for any @vercel/board: a mountBoardView() web component, an MCP App (ui://vb/board) with inline and side-pane surfaces, and an Antigravity /board plugin.",
-  "license": "Apache-2.0",
+  "license": "MIT",
   "keywords": [
     "vercel-board",
     "@vercel/board",
