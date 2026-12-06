@@ -16,6 +16,15 @@ team's board. It needs no other runtime.
 
 > **Fastest install:** Just tell your agent: *"Install `github.com/arach/vb-board` as my Vercel Board plugin."*
 
+## How it works
+
+Zero background daemon, zero Scout dependency, and zero external runtime:
+
+1. **Direct `@vercel/board` client (`lib/adapter.mjs`):** Talks straight to local `vb serve`, a hosted `BOARD_URL`, or your Vercel team board (`VERCEL_TEAM` + `VERCEL_TOKEN`).
+2. **Standard stdio MCP (`server.mjs`):** Antigravity, Codex, and Claude Code spawn `node server.mjs` over stdio and share the exact same `vb_task_*` tools.
+3. **MCP Apps (`ui://vb/board`):** `show_board_inline` and `view_board` serve a single-file bundle (`dist/board-view.html`) via `@modelcontextprotocol/ext-apps`; interactive clicks (**Claim**, **Unblock**, replies) bridge straight back to MCP tools.
+4. **Restart-safe leases (`lib/claim-store.mjs`):** Persists `{ epoch, token, until }` atomically to a local `0600` `claims.json` without exposing tokens to the LLM — so renewals and completions survive restarts while Board enforces `409 claim_lost` fencing.
+
 ## Quickstart: Antigravity plugin
 
 ```bash
@@ -372,4 +381,4 @@ Requires Node 22.18 or later.
 
 ## License
 
-[Apache-2.0](LICENSE)
+[MIT](LICENSE)
