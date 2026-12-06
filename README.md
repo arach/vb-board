@@ -1,16 +1,20 @@
-# vb-mcp-app
+# vb-board (`vb-mcp-app`)
 
-A quiet, standalone viewer for any [`@vercel/board`](https://www.npmjs.com/package/@vercel/board). It
+**[Live showcase & intro film → arach.github.io/vb-board](https://arach.github.io/vb-board/)**
+
+A quiet, Terminal Chic viewer and restart-safe task lease plugin for any [`@vercel/board`](https://www.npmjs.com/package/@vercel/board). It
 comes in three forms:
 
 - **`mountBoardView()`:** a framework-free component for any web page.
 - **An MCP App** (`ui://vb/board`): renders the board inline in a chat or in Antigravity's side pane.
-- **A `/board` slash command:** packaged as an Antigravity plugin.
+- **A `/board` slash command:** packaged as an Antigravity plugin (and works over stdio MCP in Codex & Claude Code).
 
 It reads the board directly through `@vercel/board`. Point it at `vb serve`, a board URL, or your Vercel
 team's board. It needs no other runtime.
 
-![Overview lens, light](docs/screens/inline-light-overview.png)
+![vb-board Terminal Chic overview](docs/media/vb-pane-overview.png)
+
+> **Fastest install:** Just tell your agent: *"Install `github.com/arach/vb-board` as my Vercel Board plugin."*
 
 ## Quickstart: Antigravity plugin
 
