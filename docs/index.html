@@ -6,12 +6,12 @@
     <title>vb-board — Vercel Board right where you already work</title>
     <meta
       name="description"
-      content="An open-source MCP App, Terminal Chic viewer, and restart-safe task lease plugin that brings Vercel Board into Antigravity, Codex, and Claude Code."
+      content="An open-source MCP App, generative UI viewer, and restart-safe task lease plugin that brings Vercel Board into Antigravity, Codex, and Claude Code."
     />
     <meta property="og:title" content="vb-board — Vercel Board right where you already work" />
     <meta
       property="og:description"
-      content="Open-source MCP App and Terminal Chic viewer for @vercel/board. Inline in chat, docked in your side pane, or standalone on the web."
+      content="Open-source MCP App and generative UI viewer for @vercel/board. Inline in chat, docked in your side pane, or standalone on the web."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://arach.github.io/vb-board/" />
@@ -506,7 +506,7 @@
         <div class="kicker">OPEN-SOURCE MCP APP FOR @VERCEL/BOARD</div>
         <h1>Vercel Board, <span>right where you already work.</span></h1>
         <p class="lead">
-          A calm, Terminal Chic viewer and restart-safe task lease plugin that brings Vercel Board into Antigravity,
+          A quiet, generative UI viewer and restart-safe task lease plugin that brings Vercel Board into Antigravity,
           Codex, and Claude Code — inline in chat, docked in your side pane, or standalone on the web.
         </p>
 
@@ -563,15 +563,24 @@
 
       <section id="surfaces">
         <div class="sec-label">02 // REAL SURFACES</div>
-        <h2>Terminal Chic — inline in chat or docked in your pane.</h2>
+        <h2>Quiet generative UI — inline in chat or docked in your pane.</h2>
 
         <div class="tabs" role="tablist">
-          <button class="tab" role="tab" aria-selected="true" data-tab="inline">Inline Card</button>
+          <button class="tab" role="tab" aria-selected="true" data-tab="thread">In Antigravity</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="inline">Inline Card</button>
           <button class="tab" role="tab" aria-selected="false" data-tab="pane">Side Pane Overview</button>
           <button class="tab" role="tab" aria-selected="false" data-tab="tasks">Tasks &amp; Leases</button>
         </div>
 
-        <div id="panel-inline" class="shot-panel active">
+        <div id="panel-thread" class="shot-panel active">
+          <img src="media/antigravity-thread-inline.png" alt="Real Antigravity chat thread with embedded inline vb-board" />
+          <div class="shot-cap">
+            <strong>Antigravity · /board inline</strong>
+            <span>Watch the swarm cook right inside your live conversation thread — zero window switching</span>
+          </div>
+        </div>
+
+        <div id="panel-inline" class="shot-panel">
           <img src="media/vb-inline-card.png" alt="vb-board inline embedded card inside chat" />
           <div class="shot-cap">
             <strong>show_board_inline</strong>
@@ -580,7 +589,7 @@
         </div>
 
         <div id="panel-pane" class="shot-panel">
-          <img src="media/vb-pane-overview.png" alt="vb-board Terminal Chic side pane overview" />
+          <img src="media/vb-pane-overview.png" alt="vb-board live side pane overview" />
           <div class="shot-cap">
             <strong>view_board · Overview</strong>
             <span>Hairline attention strip (Waiting on You / Stuck) + flush In Progress / Up Next / Done columns</span>
@@ -606,7 +615,7 @@
           </div>
           <div class="ledger-item">
             <div class="ledger-n">02 //</div>
-            <div class="ledger-h">Terminal-chic UI</div>
+            <div class="ledger-h">Quiet generative UI</div>
             <div class="ledger-p">Razor-thin hairlines, obsidian &amp; paper palettes, zero chunky cards.</div>
           </div>
           <div class="ledger-item">

@@ -2,7 +2,7 @@
 
 **[Live showcase & intro film → arach.github.io/vb-board](https://arach.github.io/vb-board/)**
 
-A quiet, Terminal Chic viewer and restart-safe task lease plugin for any [`@vercel/board`](https://www.npmjs.com/package/@vercel/board). It
+A quiet, generative UI viewer and restart-safe task lease plugin for any [`@vercel/board`](https://www.npmjs.com/package/@vercel/board). It
 comes in three forms:
 
 - **`mountBoardView()`:** a framework-free component for any web page.
@@ -12,7 +12,7 @@ comes in three forms:
 It reads the board directly through `@vercel/board`. Point it at `vb serve`, a board URL, or your Vercel
 team's board. It needs no other runtime.
 
-![vb-board Terminal Chic overview](docs/media/vb-pane-overview.png)
+![vb-board live overview](docs/media/vb-pane-overview.png)
 
 > **Fastest install:** Just tell your agent: *"Install `github.com/arach/vb-board` as my Vercel Board plugin."*
 
