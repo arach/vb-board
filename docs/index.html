@@ -16,8 +16,12 @@
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://board.arach.dev/" />
-    <meta property="og:image" content="https://board.arach.dev/media/poster.png" />
+    <meta property="og:image" content="https://board.arach.dev/media/poster.png?v=2" />
+    <meta property="og:image:width" content="1920" />
+    <meta property="og:image:height" content="1080" />
+    <meta property="og:image:alt" content="vb-board: a calm board for your agents, on your own machine. Three steps: npx @vercel/board serve, add the plugin, /board." />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://board.arach.dev/media/poster.png?v=2" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -40,7 +44,7 @@
         --shadow: 0 1px 2px rgba(27, 27, 25, 0.04), 0 12px 32px -12px rgba(27, 27, 25, 0.12);
       }
 
-      /* Dark mode: follows the visitor's system setting. The film and poster stay light, framed like a lit window. */
+      /* Dark mode: follows the visitor's system setting. The film section swaps in the Obsidian cut and poster. */
       @media (prefers-color-scheme: dark) {
         :root {
           --paper: #141413;
@@ -1074,8 +1078,8 @@
         </div>
         <div class="film">
           <linea-video title="the vb-board tour" play-label="Play the tour" duration="60.6">
-            <video controls playsinline preload="metadata" poster="media/poster.png">
-              <source src="media/vb-board-intro.mp4?v=2" type="video/mp4" />
+            <video controls playsinline preload="metadata" poster="media/poster.png?v=2">
+              <source src="media/vb-board-intro.mp4?v=3" type="video/mp4" />
             </video>
           </linea-video>
           <script>
@@ -1085,9 +1089,9 @@
               const source = video.querySelector("source");
               const scheme = window.matchMedia("(prefers-color-scheme: dark)");
               const pick = (dark) => {
-                const src = dark ? "media/vb-board-intro-dark.mp4?v=1" : "media/vb-board-intro.mp4?v=2";
+                const src = dark ? "media/vb-board-intro-dark.mp4?v=2" : "media/vb-board-intro.mp4?v=3";
                 if (source.getAttribute("src") === src) return;
-                video.poster = dark ? "media/poster-dark.png" : "media/poster.png";
+                video.poster = dark ? "media/poster-dark.png?v=2" : "media/poster.png?v=2";
                 source.setAttribute("src", src);
                 video.load();
               };
