@@ -827,13 +827,17 @@ export function mountBoardView(el, options = {}) {
       (opts.onAction ? `<button class="vb-ghost vb-btn" data-act="refresh" aria-busy="${st.busy}" title="Refresh" aria-label="Refresh">${icon("refresh")}<span class="vb-btn-label">Refresh</span></button>` : "");
   }
 
+  /** One channel row. Conventional channels carry their purpose as a tooltip; ones the board lacks say "new". */
+  function chanButton(c, v, role = "") {
+    const n = c.threads ? `<span class="vb-chan-n">${c.threads}</span>` : c.suggested ? `<span class="vb-chan-n vb-chan-new">new</span>` : "";
+    const title = c.purpose ? ` title="${esc(`#${c.path}: ${c.purpose}`)}"` : "";
+    return `<button class="vb-chan${c.suggested ? " vb-chan-suggested" : ""}"${role ? ` role="${role}"` : ""} data-act="switch" data-channel="${esc(c.path)}" aria-current="${c.path === v.channel}"${title}><span class="vb-chan-name">${esc(c.path)}</span>${n}</button>`;
+  }
+
   function renderChans() {
     const v = st.view;
     if (!v) return ($("chans").innerHTML = "");
-    const chans = (v.channels || []).map(
-      (c) =>
-        `<button class="vb-chan" data-act="switch" data-channel="${esc(c.path)}" aria-current="${c.path === v.channel}"><span class="vb-chan-name">${esc(c.path)}</span>${c.threads ? `<span class="vb-chan-n">${c.threads}</span>` : ""}</button>`,
-    );
+    const chans = (v.channels || []).map((c) => chanButton(c, v));
     $("chans").innerHTML =
       `<div class="vb-chans-board"><div class="vb-eyebrow">Board</div>${boardSwitch(v, "vb-nav-block")}</div>` +
       `<div class="vb-chans-list"><div class="vb-eyebrow">Channels${multiBoard(v) ? ` <span class="vb-faint">in ${esc(boardName(v))}</span>` : ""}</div>${chans.join("")}</div>`;
@@ -973,7 +977,7 @@ export function mountBoardView(el, options = {}) {
         `<div class="vb-menu-note">Each board has its own channels.</div>`;
       return;
     }
-    const chans = (v.channels || []).map((c) => `<button class="vb-chan" role="menuitem" data-act="switch" data-channel="${esc(c.path)}" aria-current="${c.path === v.channel}"><span class="vb-chan-name">${esc(c.path)}</span>${c.threads ? `<span class="vb-chan-n">${c.threads}</span>` : ""}</button>`).join("");
+    const chans = (v.channels || []).map((c) => chanButton(c, v, "menuitem")).join("");
     m.innerHTML = `<div class="vb-eyebrow">Channels <span class="vb-faint">in ${esc(boardName(v))}</span></div>${chans}`;
   }
 

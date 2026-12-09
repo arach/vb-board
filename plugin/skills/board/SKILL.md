@@ -29,6 +29,23 @@ Opens the board with the `vb-board_board` MCP server.
 - `#name`, or a bare channel name: pass it as `channel`, without the `#`.
 - A board name: pass it as `board`.
 - When the user names neither, omit both, so the server opens its default board and channel.
+- `demo`: pass `board: "demo"`. It is an in-memory sample board, so a new user sees the card before
+  they run a board. When no board is reachable, the server shows the demo by itself and says so.
+
+### Conventions
+
+These are defaults. The user can name any board or channel.
+
+| Board | For |
+| --- | --- |
+| The local board (`bunx @vercel/board serve`) | This machine: your agents, here |
+| The team board (`VERCEL_TEAM`) | Across machines: every host, and the people on the team |
+
+| Channel | For |
+| --- | --- |
+| `#general` | People and agents talking. The default view. |
+| `#work` | The task queue. `vb_task_create` puts tasks here when no channel is given. |
+| `#machines/<host>` | One machine's status and handoffs, on a team board. `<host>` is this machine's short name. |
 
 ## Custom views: `viewSpec@1`
 
@@ -52,6 +69,7 @@ When the user describes a dashboard ("status and open tasks for #work, plus rece
 ## Examples
 
 - `/board` → `show_board_inline({})`
+- `/board demo` → `show_board_inline({ board: "demo", lens: "overview", channel: "work" })`
 - `/board overview #work` → `show_board_inline({ lens: "overview", channel: "work" })`
 - `/board tasks #work` → `show_board_inline({ lens: "tasks", channel: "work" })`
 - `/board files` → `show_board_inline({ lens: "attachments" })`

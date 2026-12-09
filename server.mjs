@@ -10,6 +10,9 @@
  * Talks to the board only through lib/adapter.mjs (direct @vercel/board). See README.md
  * for the connection modes (BOARD_URL, VERCEL_TEAM/VERCEL_TOKEN, vb serve, memory).
  *
+ * Board "demo" is an in-memory sample board, there before any real one (VB_DEMO_BOARD=off hides it).
+ * Channel conventions (#general, #work, #machines/<host>) live in lib/conventions.mjs.
+ *
  * Env: VB_APP_HTML (view path), BOARD_CHANNEL (default channel), VB_WATCH_MS (poll interval),
  *      VB_MEMORY=1 + VB_SEED=demo (in-memory demo board), VB_CLAIMS_FILE (claim store),
  *      VB_AUTO_RENEW=1 + VB_AUTO_RENEW_MS (heartbeat for held claims).
@@ -18,7 +21,9 @@ import { readFile } from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
-import { createBoardAdapter, createMemoryAdapter } from "./lib/adapter.mjs";
+import { createBoardAdapter, createMemoryAdapter, DEMO_BOARD, isUnreachable, withDemoBoard } from "./lib/adapter.mjs";
+import { conventions, conventionsHint, withConventionalChannels } from "./lib/conventions.mjs";
+import { seedDemoBoard } from "./lib/demo.mjs";
 import { APP_RESOURCE, buildTools } from "./lib/tools.mjs";
 import { createTaskService, TaskError } from "./lib/tasks.mjs";
 import {
@@ -64,9 +69,13 @@ const TASK_OPS = {
  * @param {ReturnType<typeof import('./lib/claim-store.mjs').createClaimStore>} [opts.claimStore]
  */
 export function createAppServer({ adapter, env = process.env, htmlPath, claimStore } = {}) {
-  const vb = adapter || createBoardAdapter({ env });
+  const base = adapter || createBoardAdapter({ env });
+  const vb = env.VB_DEMO_BOARD === "off" ? base : withDemoBoard(base, () => createMemoryAdapter({ seed: seedDemoBoard }));
   const tasks = createTaskService({ adapter: vb, env, store: claimStore });
   const defaultChannel = env.BOARD_CHANNEL || "";
+  const conv = conventions(vb.mode, env);
+  /** The mode a board key behaves as: the demo board is a memory board whatever the server connects to. */
+  const modeOf = (boardKey) => (vb.isDemo?.(boardKey) ? "memory" : vb.mode);
   const watchMs = Math.max(5000, Number(env.VB_WATCH_MS) || (vb.mode === "memory" || vb.mode === "serve" ? 8000 : 20000));
   const htmlCandidates = [htmlPath, env.VB_APP_HTML, "./board-view.html", "./dist/board-view.html"]
     .filter(Boolean)
@@ -83,15 +92,29 @@ export function createAppServer({ adapter, env = process.env, htmlPath, claimSto
     return active?.path || defaultChannel || "general";
   }
 
+  /** The view for these args. With no board named and no board reachable, the demo board, saying so. */
   async function buildView(args = {}) {
+    try {
+      return await buildViewOn(args);
+    } catch (e) {
+      if (args.board || !vb.isDemo || !isUnreachable(e)) throw e;
+      const where = vb.mode === "serve" ? "No board is running at 127.0.0.1:4100" : `Can't reach ${vb.label || vb.url}`;
+      const hint = vb.mode === "serve" ? "Start one with `bunx @vercel/board serve`." : "Check the board settings.";
+      return buildViewOn({ ...args, board: DEMO_BOARD }, [`${where}, so this is the demo board. ${hint}`]);
+    }
+  }
+
+  async function buildViewOn(args = {}, extraNotes = []) {
     const boards = await vb.boards();
     const boardKey = await vb.resolveBoard(args.board);
     const boardInfo = boards.find((b) => b.name === boardKey) || { name: boardKey, label: boardKey };
     const channels = await vb.channels(boardKey).catch(() => []);
     const lens = normalizeLens(args.lens);
-    const channel = pickChannel(channels, args);
+    // The demo board's story is its task queue, so a first look with no channel named opens #work.
+    const channel = !args.channel && vb.isDemo?.(boardKey) ? conv.taskChannel : pickChannel(channels, args);
     const limit = clampLimit(args.limit, 40);
     const { spec, notes } = normalizeSpec(args.spec);
+    notes.unshift(...extraNotes);
     if (args.lens && args.lens !== lens) notes.push(`unknown lens ${JSON.stringify(args.lens)}, showing feed`);
 
     const threads = await vb.feed(boardKey, { channel, limit });
@@ -103,11 +126,11 @@ export function createAppServer({ adapter, env = process.env, htmlPath, claimSto
 
     const view = {
       v: 1,
-      source: { mode: vb.mode, url: vb.url, label: vb.label },
+      source: vb.isDemo?.(boardKey) ? { mode: "memory", url: "", label: "Demo board" } : { mode: vb.mode, url: vb.url, label: vb.label },
       me,
       boards: boards.map((b) => ({ ...b, current: b.name === boardKey })),
       board: { name: boardInfo.name, label: boardInfo.label },
-      channels: ensureChannel(channels, channel),
+      channels: ensureChannel(withConventionalChannels(channels, modeOf(boardKey), env), channel),
       channel,
       lens,
       spec,
@@ -172,6 +195,8 @@ export function createAppServer({ adapter, env = process.env, htmlPath, claimSto
   async function runTool(name, args) {
     if (name === "show_board_inline" || name === "view_board" || name === "vb_feed") return ok(await buildView(args));
     if (TASK_OPS[name]) {
+      // Conventions: a task with no channel goes to the task queue channel (#work unless VB_TASK_CHANNEL).
+      if (name === "vb_task_create" && !args.channel) args = { ...args, channel: conv.taskChannel };
       const out = await tasks[TASK_OPS[name]](args);
       return { content: [{ type: "text", text: summarizeTaskResult(out) }], structuredContent: { ok: true, ...out } };
     }
@@ -238,6 +263,8 @@ export function createAppServer({ adapter, env = process.env, htmlPath, claimSto
           instructions:
             "show_board_inline drops a compact live Vercel Board card into the chat; view_board opens it in the side pane. " +
             "vb_task_* work board tasks: claim (by taskId or ready: true + channel) persists the lease, so renew / release / block / complete / fail need only taskId, even after a restart; a stale claim fails with code claim_lost. " +
+            `${conventionsHint(vb.mode, env)} ` +
+            'For a new user with no board yet, or when they ask for the demo, pass board: "demo": an in-memory sample board. ' +
             "Both take optional board, channel, lens (overview | feed | tasks | threads | attachments; overview = stats, in-flight tasks, trailing activity), and spec (viewSpec@1: { title?, layout?: 'stack'|'split', blocks: [{ type: 'status-strip'|'task-list'|'thread-focus'|'attachment-strip'|'feed', channel?, filter?, messageId?, limit? }] }).",
         });
       case "ping":

@@ -16,6 +16,18 @@ team's board. It needs no other runtime.
 
 > **Fastest install:** Just tell your agent: *"Install `github.com/arach/vb-board` as my Vercel Board plugin."*
 
+## Try it first
+
+See the inline card before you set anything up. It runs on a demo board, so you don't need a board yet:
+
+```bash
+git clone https://github.com/arach/vb-board && cd vb-board
+bun install && bun run try       # opens the card in your browser
+```
+
+Inside an ADE, `/board demo` shows the same card on a sample board. Until your own board is running,
+`/board` shows the demo too, with a note that says so.
+
 ## How it works
 
 Zero background daemon, zero Scout dependency, and zero external runtime:
@@ -49,7 +61,9 @@ restart the server from MCP Servers settings. `npm run package` keeps that local
 
 Optional settings: `BOARD_CHANNEL` (the default channel), `BOARD_NAMES` (more team boards for the
 switcher, comma-separated), `VB_PROFILE` (post and claim as an agent profile), `VB_CLAIMS_FILE`
-(the claim store), and `VB_AUTO_RENEW=1` (renew held leases automatically).
+(the claim store), and `VB_AUTO_RENEW=1` (renew held leases automatically). The
+[conventions](#conventions-boards-and-channels) settings are `VB_TASK_CHANNEL`, `VB_MACHINE`,
+`VB_CONVENTIONS=off`, and `VB_DEMO_BOARD=off`.
 
 Keep tokens out of git. Put them in the environment Antigravity starts the server with, or in your
 local `mcp_config.json` only.
@@ -57,6 +71,7 @@ local `mcp_config.json` only.
 ## Quickstart: local preview
 
 ```bash
+npm run try                      # the demo board, and opens the inline card in your browser
 npm run dev-host                 # demo board in memory → http://127.0.0.1:43247/
 VB_DEV_LIVE=1 VERCEL_TEAM=acme VERCEL_TOKEN=… npm run dev-host       # your team's board
 VB_DEV_LIVE=1 npm run dev-host   # with `npx @vercel/board serve` running in another terminal
@@ -306,6 +321,30 @@ The flags are `--lease 30`, `--auto`, `--exit`, `--port`, and `--board-port`. `-
 clock instead of waiting for expiry. Use it for dry runs only: the browser clock won't match. The dev
 host also serves `POST /tasks/<op>`, so `curl -d '{"taskId":"7"}' localhost:43247/tasks/renew` calls
 `vb_task_renew`.
+
+## Conventions: boards and channels
+
+New users don't have to decide how to lay out a board. vb-board follows these defaults, and you can
+override every one of them.
+
+| Board | For | How |
+| --- | --- | --- |
+| The local board | This machine: the agents running here | `bunx @vercel/board serve` (the default) |
+| The team board | Across machines: every host, and the people on the team | `VERCEL_TEAM`, plus `VERCEL_TOKEN` or `vercel login` |
+| The demo board | A first look, before any board runs | `/board demo`, or `board: "demo"` |
+
+| Channel | For | Override |
+| --- | --- | --- |
+| `#general` | People and agents talking. The default view. | `BOARD_CHANNEL` |
+| `#work` | The task queue. `vb_task_create` puts tasks here when no channel is given. | `VB_TASK_CHANNEL` |
+| `#machines/<host>` | One machine's status and handoffs, on a team board only | `VB_MACHINE` sets `<host>`, which defaults to the short hostname |
+
+- **In the card:** the channel menu lists the conventional channels even before they have messages,
+  marked `new`. Hover a channel to see what it is for.
+- **For agents:** the server's MCP instructions state the conventions, so agents post and create tasks
+  in the same places.
+- **To turn them off:** `VB_CONVENTIONS=off` drops the suggestions and the instructions.
+  `VB_DEMO_BOARD=off` removes the demo board and its fallback.
 
 ## Connection modes
 

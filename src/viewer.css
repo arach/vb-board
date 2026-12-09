@@ -274,6 +274,8 @@ button.vb-nav-block:hover, .vb-nav-block[aria-expanded="true"] { background: var
 .vb-chan .vb-chan-name::before { content: "#"; margin-right: 5px; color: var(--vb-faint); font-weight: 400; }
 .vb-chan.vb-boardrow .vb-chan-name::before { content: none; }
 .vb-chan .vb-chan-n { color: var(--vb-faint); font: 10.5px var(--vb-font-mono); }
+.vb-chan-suggested .vb-chan-name { color: var(--vb-muted, var(--vb-faint)); }
+.vb-chan .vb-chan-new { letter-spacing: .02em; }
 
 /* ── Main column ────────────────────────────────────────────────────────── */
 
