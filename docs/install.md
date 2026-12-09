@@ -1,7 +1,7 @@
 # Install vb-board (for agents)
 
 You are an agent installing vb-board for the person you are working with. vb-board is an MCP App: it
-renders a live `@vercel/board` task board inline in their ADE. Follow these steps in order. Tell the
+renders a live `@vercel/board` task board inline in their ADE, from a board that runs on their machine. Follow these steps in order. Tell the
 person what you are doing in one short line per step. Ask before you change their ADE's configuration.
 
 Source: https://github.com/arach/vb-board
@@ -42,31 +42,30 @@ You know which ADE you are. Run only its command. Ask first: this changes the AD
 | Claude Desktop | Add `"vb-board": { "command": "node", "args": ["$VB/server.mjs"], "env": { "VB_APP_HTML": "$VB/board-view.html" } }` to `mcpServers` in `claude_desktop_config.json` |
 | Any other MCP host | A stdio server: `node $VB/server.mjs`, with env `VB_APP_HTML=$VB/board-view.html` |
 
-If a `vb-board` server is already registered, replace it rather than adding a second one.
+If a `vb-board` server is already registered, replace it rather than adding a second one. An older
+install may be registered under another name, such as a plugin named `vb-board@…`: turn that one off
+so the board doesn't appear twice.
 
-## 4. Choose a board
+## 4. Start a local board
 
-Ask the person one question: **just this machine, or across machines?**
+vb-board shows a board that runs on this machine. Start one so it keeps running after your shell
+exits. Commands an agent starts with `nohup … &` can be stopped when the agent's shell closes, so use
+tmux when it's installed:
 
-- **Just this machine (the default).** Start a local board and leave it running in the background:
+```bash
+tmux new -d -s vercel-board 'bunx @vercel/board serve'
+```
 
-  ```bash
-  nohup bunx @vercel/board serve > ~/.board-serve.log 2>&1 &
-  ```
+No tmux? Ask the person to run `bunx @vercel/board serve` in a terminal and leave it open.
 
-  It serves at `http://127.0.0.1:4100/api/board` and keeps its data in `~/.board`. vb-board finds it
-  with no settings.
+Then check that it answers:
 
-- **Across machines.** Use their Vercel team's board. Ask for the team slug. If `vercel whoami` works,
-  register the server with `VB_MODE=vercel` and `VERCEL_TEAM=<team>`; that uses their `vercel login`.
-  Otherwise add `VERCEL_TEAM=<team>` and `VERCEL_TOKEN=<token>`, and let the person paste the token into
-  the ADE's settings themselves. Never write a token into a file in a repository, and never echo it.
+```bash
+curl -s http://127.0.0.1:4100/api/board
+```
 
-- **Not sure yet.** Skip this step. Until a board is running, vb-board shows a demo board.
-
-To add the environment to an existing registration, run the step 3 command again with the extra
-`-e` / `--env` values (Claude Code, Codex), or set them in the plugin's `mcp_config.json` (Antigravity:
-`$VB/mcp_config.json`, the `env` block).
+It keeps its data in `~/.board`. vb-board finds it with no settings. If it isn't running, vb-board
+shows a demo board and says how to start one.
 
 ## 5. Show the board
 
@@ -85,8 +84,9 @@ after the restart.
 Tell the person, in two or three lines:
 
 - Where vb-board is installed, and how they open it: `/board`, or "show the board".
-- The conventions: `#general` is for talk, `#work` holds tasks, and on a team board each machine has
-  `#machines/<host>`. These are only defaults; any board or channel works.
+- The conventions: `#general` is for talk, and `#work` holds tasks. These are only defaults; any
+  channel works.
+- How to start the board again after a restart: `tmux new -d -s vercel-board 'bunx @vercel/board serve'`.
 - How to update later: `git -C ~/vb-board pull && cd ~/vb-board && bun install && bun run package`.
 
 ## Rules

@@ -27,7 +27,7 @@ Your agent follows [`docs/install.md`](docs/install.md), and asks before it chan
 1. It checks for Bun and Node.js 22.18 or later.
 2. It clones vb-board to `~/vb-board` and builds the plugin.
 3. It adds vb-board to the ADE it runs in.
-4. It asks whether the board is for just this machine or across machines, and starts that board.
+4. It starts a local board on your machine, in a way that keeps running.
 5. It shows the board inline: first on a demo board, then on yours.
 
 After that, type `/board`, or ask to see the board. To install by hand instead, see the quickstarts below.
@@ -340,8 +340,8 @@ host also serves `POST /tasks/<op>`, so `curl -d '{"taskId":"7"}' localhost:4324
 
 ## Conventions: boards and channels
 
-New users don't have to decide how to lay out a board. vb-board follows these defaults, and you can
-override every one of them.
+vb-board is built around the local board on your machine. New users don't have to decide how to lay
+out a board: vb-board follows these defaults, and you can override every one of them.
 
 | Board | For | How |
 | --- | --- | --- |
