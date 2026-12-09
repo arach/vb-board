@@ -1,0 +1,12 @@
+{
+  "name": "vb-board",
+  "interface": { "displayName": "vb-board" },
+  "plugins": [
+    {
+      "name": "vb-board",
+      "source": { "source": "local", "path": "./plugin-dist/codex/vb-board" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

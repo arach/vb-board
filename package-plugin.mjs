@@ -4,6 +4,8 @@
 // server.mjs is bundled with lib/ and @vercel/board into one file (no install step).
 // Install (kept separate from any svb-board plugin):
 //   ln -sfn "$PWD/plugin-dist/vb-board" ~/.gemini/config/plugins/vb-board
+// It also writes the Codex plugin, plugin-dist/codex/vb-board/ (listed by .agents/plugins/marketplace.json):
+//   codex plugin marketplace add "$PWD" && codex plugin add vb-board@vb-board
 import { build } from "esbuild";
 import { access, cp, mkdir } from "node:fs/promises";
 
@@ -34,3 +36,13 @@ await build({
   logLevel: "warning",
 });
 console.log(`plugin ready: ${out.pathname}`);
+
+// Codex: the same server, card and skill, with Codex's manifest (.codex-plugin/plugin.json) and .mcp.json.
+const codex = here("./plugin-dist/codex/vb-board/");
+await mkdir(new URL(".codex-plugin/", codex), { recursive: true });
+await cp(here("./plugin/codex/plugin.json"), new URL(".codex-plugin/plugin.json", codex));
+await cp(here("./plugin/codex/mcp.json"), new URL(".mcp.json", codex));
+for (const f of ["server.mjs", "board-view.html"]) await cp(new URL(f, out), new URL(f, codex));
+await cp(new URL("skills", out), new URL("skills", codex), { recursive: true });
+await cp(new URL("assets", out), new URL("assets", codex), { recursive: true });
+console.log(`codex plugin ready: ${codex.pathname}`);

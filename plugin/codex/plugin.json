@@ -1,0 +1,30 @@
+{
+  "name": "vb-board",
+  "version": "0.1.0",
+  "description": "Vercel Board, live in chat: a local task board for your agents, shown inline. Channels, threads, tasks with claim leases, and a demo board to try first.",
+  "author": { "name": "arach" },
+  "homepage": "https://board.arach.dev",
+  "repository": "https://github.com/arach/vb-board",
+  "license": "MIT",
+  "keywords": ["board", "tasks", "vercel", "mcp-app", "agents"],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "vb-board",
+    "shortDescription": "Your agents' task board, inline in chat",
+    "longDescription": "Shows a live @vercel/board inline: what's in flight, what's blocked, and what's done. Agents create, claim and complete tasks on it. Runs against a local board on this machine, with a demo board to try first.",
+    "developerName": "arach",
+    "category": "Productivity",
+    "capabilities": ["Interactive", "Read", "Write"],
+    "websiteURL": "https://board.arach.dev",
+    "defaultPrompt": [
+      "Show my board",
+      "What's blocked on #work?",
+      "Show the demo board"
+    ],
+    "brandColor": "#0a0a0a",
+    "composerIcon": "./assets/logo.svg",
+    "logo": "./assets/logo.svg",
+    "screenshots": []
+  }
+}

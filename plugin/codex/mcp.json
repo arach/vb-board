@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "vb-board": {
+      "command": "node",
+      "args": ["server.mjs"],
+      "cwd": "."
+    }
+  }
+}
