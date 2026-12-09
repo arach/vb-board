@@ -3,15 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>vb-board — Vercel Board right where you already work</title>
+    <title>vb-board — your board, inside the ADE you already use</title>
     <meta
       name="description"
-      content="An open-source MCP App, generative UI viewer, and restart-safe task lease plugin that brings Vercel Board into Antigravity, Codex, and Claude Code."
+      content="An MCP App for Vercel Board. Ask for the board in ChatGPT, Claude, Claude Code, Antigravity, or Grok Build and it renders live in the conversation, backed by a board on your own machine."
     />
-    <meta property="og:title" content="vb-board — Vercel Board right where you already work" />
+    <meta property="og:title" content="vb-board — your board, inside the ADE you already use" />
     <meta
       property="og:description"
-      content="Open-source MCP App and generative UI viewer for @vercel/board. Inline in chat, docked in your side pane, or standalone on the web."
+      content="An MCP App for Vercel Board. Ask for the board in ChatGPT, Claude, Claude Code, Antigravity, or Grok Build and it renders live in the conversation, backed by a board on your own machine."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://arach.github.io/vb-board/" />
@@ -20,24 +20,23 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap"
       rel="stylesheet"
     />
     <style>
       :root {
-        --bg: #070809;
-        --sheet: #0b0c0e;
-        --raised: #111215;
-        --ink: #f4f4f7;
-        --ink-2: #a1a2b0;
-        --ink-3: #6e707d;
-        --line: rgba(244, 244, 246, 0.085);
-        --line-strong: rgba(244, 244, 246, 0.16);
-        --amber: #e2a94c;
-        --amber-soft: rgba(226, 169, 76, 0.12);
-        --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-        --display: "Archivo", "Inter", system-ui, -apple-system, sans-serif;
-        --sans: "Inter", system-ui, -apple-system, sans-serif;
+        --paper: #f7f6f2;
+        --sheet: #ffffff;
+        --well: #efede7;
+        --ink: #1b1b19;
+        --ink-2: #5f5e58;
+        --ink-3: #9a988f;
+        --line: rgba(27, 27, 25, 0.08);
+        --line-2: rgba(27, 27, 25, 0.14);
+        --live: #2f7d57;
+        --sans: "Geist", system-ui, -apple-system, sans-serif;
+        --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+        --shadow: 0 1px 2px rgba(27, 27, 25, 0.04), 0 12px 32px -12px rgba(27, 27, 25, 0.12);
       }
 
       * {
@@ -47,7 +46,7 @@
       }
 
       html {
-        background: var(--bg);
+        background: var(--paper);
         color: var(--ink);
         font-family: var(--sans);
         -webkit-font-smoothing: antialiased;
@@ -56,14 +55,6 @@
 
       body {
         min-height: 100vh;
-        background-color: var(--bg);
-        background-image: repeating-linear-gradient(
-          90deg,
-          rgba(244, 244, 246, 0.022) 0px,
-          rgba(244, 244, 246, 0.022) 1px,
-          transparent 1px,
-          transparent 84px
-        );
       }
 
       a {
@@ -71,154 +62,602 @@
         text-decoration: none;
       }
 
-      .wrap {
-        max-width: 1120px;
-        margin: 0 auto;
-        padding: 0 24px;
+      code {
+        font-family: var(--mono);
+        font-size: 0.92em;
       }
 
-      /* Top datum bar */
+      .wrap {
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: 0 28px;
+      }
+
+      .narrow {
+        max-width: 680px;
+      }
+
+      /* Nav */
       header {
         position: sticky;
         top: 0;
         z-index: 20;
-        background: rgba(7, 8, 9, 0.88);
-        backdrop-filter: blur(10px);
-        border-bottom: 1px solid var(--line);
+        background: rgba(247, 246, 242, 0.86);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
       }
 
       .nav {
-        height: 58px;
+        height: 64px;
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 20px;
       }
 
       .brand {
         display: flex;
         align-items: center;
-        gap: 10px;
-        font-family: var(--display);
-        font-weight: 800;
-        font-size: 16px;
-        letter-spacing: -0.02em;
+        gap: 9px;
+        font-weight: 600;
+        font-size: 15px;
+        letter-spacing: -0.01em;
       }
 
       .brand svg {
-        width: 14px;
-        height: 14px;
-      }
-
-      .brand-tag {
-        font-family: var(--mono);
-        font-size: 11px;
-        font-weight: 500;
-        letter-spacing: 0.1em;
-        color: var(--amber);
-        margin-left: 6px;
-        text-transform: uppercase;
+        width: 13px;
+        height: 13px;
       }
 
       .nav-links {
         display: flex;
         align-items: center;
-        gap: 22px;
-        font-family: var(--mono);
-        font-size: 12px;
-        letter-spacing: 0.06em;
+        gap: 28px;
+        font-size: 14px;
         color: var(--ink-2);
-        text-transform: uppercase;
+      }
+
+      .nav-links a {
+        transition: color 140ms ease;
       }
 
       .nav-links a:hover {
         color: var(--ink);
       }
 
-      .nav-cta {
-        color: var(--ink);
-        padding: 6px 12px;
-        border: 1px solid var(--line-strong);
-        border-radius: 4px;
-        transition: border-color 140ms ease, color 140ms ease;
-      }
-
-      .nav-cta:hover {
-        border-color: var(--amber);
-        color: var(--amber);
-      }
-
       /* Hero */
-      .hero {
-        padding: 56px 0 40px;
-        border-bottom: 1px solid var(--line);
+      main > section.hero {
+        padding: 88px 0 0;
+        text-align: center;
       }
 
-      .kicker {
-        font-family: var(--mono);
-        font-size: 12px;
-        letter-spacing: 0.14em;
-        text-transform: uppercase;
-        color: var(--amber);
-        margin-bottom: 16px;
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        color: var(--ink-2);
+        padding: 5px 12px 5px 10px;
+        border: 1px solid var(--line-2);
+        border-radius: 999px;
+        background: var(--sheet);
+      }
+
+      .dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--live);
       }
 
       h1 {
-        font-family: var(--display);
-        font-size: clamp(36px, 5.4vw, 62px);
-        font-weight: 800;
-        line-height: 1.03;
-        letter-spacing: -0.03em;
-        max-width: 820px;
+        margin: 28px auto 0;
+        font-size: clamp(38px, 5.6vw, 60px);
+        font-weight: 500;
+        line-height: 1.06;
+        letter-spacing: -0.035em;
+        max-width: 760px;
       }
 
-      h1 span {
-        color: var(--amber);
-      }
-
-      .lead {
-        margin-top: 18px;
-        font-size: 17px;
-        line-height: 1.55;
-        color: var(--ink-2);
-        max-width: 680px;
-      }
-
-      /* Video showcase */
-      .video-shell {
-        margin-top: 34px;
-        background: var(--sheet);
-        border: 1px solid var(--line-strong);
-        border-radius: 6px;
-        overflow: hidden;
-      }
-
-      .video-bar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 10px 16px;
-        border-bottom: 1px solid var(--line);
-        font-family: var(--mono);
-        font-size: 11px;
-        letter-spacing: 0.1em;
-        text-transform: uppercase;
+      h1 em {
+        font-style: normal;
         color: var(--ink-3);
       }
 
-      .video-bar b {
-        color: var(--amber);
-        font-weight: 600;
+      .lead {
+        margin: 22px auto 0;
+        font-size: 18px;
+        line-height: 1.6;
+        color: var(--ink-2);
+        max-width: 560px;
       }
 
-      .video-wrap {
-        position: relative;
+      .hero-actions {
+        margin-top: 34px;
+        display: flex;
+        justify-content: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        height: 42px;
+        padding: 0 18px;
+        border-radius: 10px;
+        font-size: 14px;
+        font-weight: 500;
+        transition: background 140ms ease, border-color 140ms ease;
+      }
+
+      .btn-primary {
+        background: var(--ink);
+        color: var(--paper);
+      }
+
+      .btn-primary:hover {
+        background: #33332f;
+      }
+
+      .btn-quiet {
+        border: 1px solid var(--line-2);
+        background: var(--sheet);
+        color: var(--ink);
+      }
+
+      .btn-quiet:hover {
+        border-color: rgba(27, 27, 25, 0.28);
+      }
+
+      /* The live board, inside a neutral agent host */
+      .stage {
+        margin: 72px auto 0;
+        max-width: 880px;
+        padding: 44px 44px 0;
+        border-radius: 28px 28px 0 0;
+        background: linear-gradient(180deg, var(--well) 0%, rgba(239, 237, 231, 0) 100%);
+      }
+
+      .host {
+        text-align: left;
+        background: var(--sheet);
+        border-radius: 16px;
+        box-shadow:
+          0 0 0 1px rgba(27, 27, 25, 0.07),
+          0 2px 4px rgba(27, 27, 25, 0.04),
+          0 24px 48px -16px rgba(27, 27, 25, 0.16),
+          0 60px 120px -40px rgba(27, 27, 25, 0.18);
+        overflow: hidden;
+      }
+
+      .host-bar {
+        height: 42px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 0 16px;
+        border-bottom: 1px solid var(--line);
+        font-size: 13px;
+        color: var(--ink-3);
+      }
+
+      .lights {
+        display: flex;
+        gap: 6px;
+      }
+
+      .lights i {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: rgba(27, 27, 25, 0.1);
+      }
+
+      .host-body {
+        padding: 28px 40px 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .say-user {
+        align-self: flex-end;
+        max-width: 80%;
+        padding: 9px 15px;
+        border-radius: 16px;
+        background: var(--well);
+        font-size: 14.5px;
+        line-height: 1.45;
+      }
+
+      .say-tool {
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--ink-3);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .say-agent {
+        font-size: 14.5px;
+        line-height: 1.55;
+        color: var(--ink-2);
+      }
+
+      #live-board {
+        min-height: 360px;
+      }
+
+      #live-board img.fallback {
+        display: block;
         width: 100%;
-        aspect-ratio: 16 / 9;
-        background: #000;
+        height: auto;
       }
 
-      .video-wrap video {
+      .host-composer {
+        margin: 14px 24px 22px;
+        padding: 13px 16px;
+        border: 1px solid var(--line-2);
+        border-radius: 14px;
+        font-size: 14px;
+        color: var(--ink-3);
+      }
+
+      .hosts {
+        margin-top: 30px;
+        font-size: 14px;
+        color: var(--ink-3);
+      }
+
+      .hosts ul {
+        margin-top: 12px;
+        list-style: none;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px;
+      }
+
+      .hosts li {
+        padding: 6px 13px;
+        border: 1px solid var(--line-2);
+        border-radius: 999px;
+        background: var(--sheet);
+        color: var(--ink);
+        font-size: 13.5px;
+      }
+
+      .hosts li.more {
+        background: transparent;
+        border-style: dashed;
+        color: var(--ink-2);
+      }
+
+      /* Sections */
+      main > section {
+        padding: 120px 0 0;
+      }
+
+      .label {
+        font-family: var(--mono);
+        font-size: 12px;
+        letter-spacing: 0.04em;
+        color: var(--ink-3);
+        margin-bottom: 14px;
+      }
+
+      h2 {
+        font-size: clamp(28px, 3.4vw, 38px);
+        font-weight: 500;
+        letter-spacing: -0.03em;
+        line-height: 1.12;
+      }
+
+      .sub {
+        margin-top: 14px;
+        font-size: 17px;
+        line-height: 1.6;
+        color: var(--ink-2);
+      }
+
+      /* Steps */
+      .steps {
+        margin-top: 52px;
+        list-style: none;
+        position: relative;
+      }
+
+      .steps::before {
+        content: "";
+        position: absolute;
+        left: 15px;
+        top: 34px;
+        bottom: 34px;
+        width: 1px;
+        background: var(--line-2);
+      }
+
+      .step {
+        position: relative;
+        display: grid;
+        grid-template-columns: 32px 1fr;
+        gap: 24px;
+        padding-bottom: 44px;
+      }
+
+      .step:last-child {
+        padding-bottom: 0;
+      }
+
+      .num {
+        position: relative;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: var(--sheet);
+        border: 1px solid var(--line-2);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: var(--mono);
+        font-size: 13px;
+        color: var(--ink-2);
+      }
+
+      .step h3 {
+        font-size: 18px;
+        font-weight: 500;
+        letter-spacing: -0.015em;
+        line-height: 32px;
+      }
+
+      .step p {
+        margin-top: 4px;
+        font-size: 15px;
+        line-height: 1.6;
+        color: var(--ink-2);
+      }
+
+      .cmd {
+        margin-top: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 14px 14px 14px 18px;
+        background: var(--sheet);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        box-shadow: 0 1px 2px rgba(27, 27, 25, 0.03);
+      }
+
+      .cmd pre {
+        font-family: var(--mono);
+        font-size: 14px;
+        line-height: 1.7;
+        color: var(--ink);
+        min-width: 0;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+
+      .step > div {
+        min-width: 0;
+      }
+
+      .cmd pre .p {
+        color: var(--ink-3);
+        user-select: none;
+      }
+
+      .cmd pre .c {
+        color: var(--ink-3);
+      }
+
+      .out {
+        margin-top: 10px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-family: var(--mono);
+        font-size: 12.5px;
+        color: var(--ink-3);
+      }
+
+      .copy {
+        flex: none;
+        appearance: none;
+        border: 1px solid var(--line);
+        background: var(--paper);
+        color: var(--ink-2);
+        border-radius: 8px;
+        height: 30px;
+        padding: 0 11px;
+        font-family: var(--sans);
+        font-size: 12.5px;
+        cursor: pointer;
+        transition: color 140ms ease, border-color 140ms ease;
+      }
+
+      .copy:hover {
+        color: var(--ink);
+        border-color: var(--line-2);
+      }
+
+      .or {
+        margin-top: 12px;
+        font-size: 14px;
+        color: var(--ink-3);
+      }
+
+      .or summary {
+        cursor: pointer;
+        list-style: none;
+      }
+
+      .or summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .or summary:hover {
+        color: var(--ink-2);
+      }
+
+      .or[open] summary {
+        color: var(--ink-2);
+      }
+
+      .note {
+        margin-top: 48px;
+        padding: 22px 24px;
+        border-radius: 14px;
+        background: var(--well);
+        font-size: 15px;
+        line-height: 1.6;
+        color: var(--ink-2);
+      }
+
+      .note strong {
+        color: var(--ink);
+        font-weight: 500;
+      }
+
+      .note table {
+        margin-top: 14px;
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+      }
+
+      .note td {
+        padding: 9px 0;
+        border-top: 1px solid var(--line);
+        vertical-align: top;
+      }
+
+      .note td:first-child {
+        color: var(--ink);
+        width: 42%;
+        padding-right: 16px;
+      }
+
+      .note td code {
+        color: var(--ink-2);
+      }
+
+      /* Look and feel */
+      .look-head {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 24px;
+        flex-wrap: wrap;
+      }
+
+      .seg {
+        display: inline-flex;
+        padding: 3px;
+        border-radius: 10px;
+        background: var(--well);
+      }
+
+      .seg button {
+        appearance: none;
+        border: 0;
+        background: transparent;
+        color: var(--ink-2);
+        height: 30px;
+        padding: 0 14px;
+        border-radius: 8px;
+        font-family: var(--sans);
+        font-size: 13px;
+        cursor: pointer;
+      }
+
+      .seg button[aria-pressed="true"] {
+        background: var(--sheet);
+        color: var(--ink);
+        box-shadow: 0 1px 2px rgba(27, 27, 25, 0.08);
+      }
+
+      .gallery {
+        margin-top: 40px;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+      }
+
+      figure {
+        background: var(--well);
+        border-radius: 18px;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+      }
+
+      figure.wide {
+        grid-column: 1 / -1;
+      }
+
+      figure .frame {
+        flex: 1;
+        display: flex;
+        align-items: center;
+      }
+
+      figure img {
+        display: block;
+        width: 100%;
+        height: auto;
+        border-radius: 10px;
+        box-shadow: var(--shadow);
+      }
+
+      figcaption {
+        padding: 14px 4px 2px;
+        font-size: 14px;
+        line-height: 1.5;
+        color: var(--ink-2);
+      }
+
+      figcaption b {
+        color: var(--ink);
+        font-weight: 500;
+      }
+
+      .traits {
+        margin-top: 56px;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 36px;
+      }
+
+      .trait h4 {
+        font-size: 15px;
+        font-weight: 500;
+        letter-spacing: -0.01em;
+      }
+
+      .trait p {
+        margin-top: 6px;
+        font-size: 14.5px;
+        line-height: 1.6;
+        color: var(--ink-2);
+      }
+
+      /* Film */
+      .film {
+        margin-top: 40px;
+        position: relative;
+        border-radius: 18px;
+        overflow: hidden;
+        background: var(--well);
+        aspect-ratio: 16 / 9;
+      }
+
+      .film video {
         display: block;
         width: 100%;
         height: 100%;
@@ -226,303 +665,98 @@
         background: #000;
       }
 
-      .play-overlay {
+      .film .play {
         position: absolute;
         inset: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: rgba(7, 8, 9, 0.18);
         border: 0;
-        cursor: pointer;
-        transition: background 180ms ease, opacity 180ms ease;
-      }
-
-      .play-overlay:hover {
-        background: rgba(7, 8, 9, 0.06);
-      }
-
-      .play-overlay.hidden {
-        opacity: 0;
-        pointer-events: none;
-      }
-
-      .play-btn {
-        width: 78px;
-        height: 78px;
-        border-radius: 50%;
-        background: rgba(9, 9, 11, 0.86);
-        border: 1.5px solid var(--amber);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65);
-        transition: transform 160ms ease, background 160ms ease;
-      }
-
-      .play-overlay:hover .play-btn {
-        transform: scale(1.06);
-        background: rgba(17, 18, 22, 0.94);
-      }
-
-      .play-btn svg {
-        width: 26px;
-        height: 26px;
-        margin-left: 4px;
-      }
-
-      /* Agent-framed install section */
-      section {
-        padding: 48px 0;
-        border-bottom: 1px solid var(--line);
-      }
-
-      .sec-label {
-        font-family: var(--mono);
-        font-size: 11px;
-        letter-spacing: 0.14em;
-        text-transform: uppercase;
-        color: var(--amber);
-        margin-bottom: 10px;
-      }
-
-      h2 {
-        font-family: var(--display);
-        font-size: clamp(24px, 3.2vw, 34px);
-        font-weight: 800;
-        letter-spacing: -0.025em;
-        margin-bottom: 24px;
-      }
-
-      .install-grid {
-        display: grid;
-        grid-template-columns: 1.25fr 1fr;
-        gap: 20px;
-      }
-
-      .card {
-        background: var(--sheet);
-        border: 1px solid var(--line-strong);
-        border-radius: 5px;
-        padding: 22px 24px;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        gap: 16px;
-      }
-
-      .card-amber {
-        border-color: rgba(226, 169, 76, 0.42);
-      }
-
-      .card-k {
-        font-family: var(--mono);
-        font-size: 11px;
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
-        color: var(--amber);
-      }
-
-      .prompt-text {
-        font-family: var(--mono);
-        font-size: 16px;
-        line-height: 1.5;
-        color: var(--ink);
-      }
-
-      .card-foot {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        padding-top: 14px;
-        border-top: 1px solid var(--line);
-        font-family: var(--mono);
-        font-size: 12px;
-        color: var(--ink-3);
-      }
-
-      button.copy-btn {
-        appearance: none;
         background: transparent;
-        color: var(--ink);
-        border: 1px solid var(--line-strong);
-        border-radius: 4px;
-        padding: 6px 12px;
-        font-family: var(--mono);
-        font-size: 11px;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
         cursor: pointer;
-        transition: border-color 140ms ease, color 140ms ease;
-      }
-
-      button.copy-btn:hover {
-        border-color: var(--amber);
-        color: var(--amber);
-      }
-
-      pre.cli {
-        font-family: var(--mono);
-        font-size: 12.5px;
-        line-height: 1.6;
-        color: var(--ink-2);
-        overflow-x: auto;
-      }
-
-      pre.cli span {
-        color: var(--ink);
-      }
-
-      /* Real UI surfaces gallery */
-      .tabs {
         display: flex;
-        gap: 24px;
-        border-bottom: 1px solid var(--line);
-        margin-bottom: 22px;
+        align-items: flex-end;
+        justify-content: flex-start;
+        padding: 26px;
       }
 
-      .tab {
-        appearance: none;
-        background: transparent;
-        border: 0;
-        border-bottom: 2px solid transparent;
-        padding: 10px 0;
-        margin-bottom: -1px;
-        font-family: var(--mono);
-        font-size: 12px;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        color: var(--ink-3);
-        cursor: pointer;
-      }
-
-      .tab[aria-selected="true"] {
-        color: var(--ink);
-        border-bottom-color: var(--amber);
-      }
-
-      .shot-panel {
+      .film .play.hidden {
         display: none;
-        background: var(--sheet);
-        border: 1px solid var(--line-strong);
-        border-radius: 5px;
-        overflow: hidden;
       }
 
-      .shot-panel.active {
-        display: block;
-      }
-
-      .shot-panel img {
-        display: block;
-        width: 100%;
-        height: auto;
-        background: #070809;
-      }
-
-      .shot-cap {
-        display: flex;
+      .play-pill {
+        display: inline-flex;
         align-items: center;
-        justify-content: space-between;
-        gap: 16px;
-        padding: 12px 18px;
-        border-top: 1px solid var(--line);
-        font-family: var(--mono);
-        font-size: 12px;
-        color: var(--ink-2);
+        gap: 10px;
+        height: 44px;
+        padding: 0 18px 0 14px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.92);
+        backdrop-filter: blur(8px);
+        box-shadow: var(--shadow);
+        font-family: var(--sans);
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--ink);
+        transition: transform 160ms ease;
       }
 
-      .shot-cap span {
+      .film .play:hover .play-pill {
+        transform: translateY(-1px);
+      }
+
+      .play-pill svg {
+        width: 16px;
+        height: 16px;
+      }
+
+      .play-pill span {
         color: var(--ink-3);
-      }
-
-      /* Guarantees ledger */
-      .ledger {
-        display: grid;
-        grid-template-columns: repeat(5, 1fr);
-        border-top: 1px solid var(--line);
-        border-bottom: 1px solid var(--line);
-      }
-
-      .ledger-item {
-        padding: 20px 16px 20px 0;
-        border-right: 1px solid var(--line);
-      }
-
-      .ledger-item:last-child {
-        border-right: none;
-      }
-
-      .ledger-item:not(:first-child) {
-        padding-left: 16px;
-      }
-
-      .ledger-n {
-        font-family: var(--mono);
-        font-size: 11px;
-        color: var(--amber);
-        margin-bottom: 8px;
-      }
-
-      .ledger-h {
-        font-family: var(--display);
-        font-size: 16px;
-        font-weight: 700;
-        margin-bottom: 6px;
-      }
-
-      .ledger-p {
-        font-size: 13px;
-        line-height: 1.45;
-        color: var(--ink-2);
+        font-weight: 400;
       }
 
       /* Footer */
       footer {
-        padding: 32px 0 48px;
-        font-family: var(--mono);
-        font-size: 12px;
-        color: var(--ink-3);
+        margin-top: 140px;
+        padding: 28px 0 44px;
+        border-top: 1px solid var(--line);
         display: flex;
         flex-wrap: wrap;
-        align-items: center;
         justify-content: space-between;
         gap: 12px;
-      }
-
-      footer b {
-        color: var(--ink-2);
-        font-weight: 500;
+        font-size: 13px;
+        line-height: 1.6;
+        color: var(--ink-3);
       }
 
       footer a {
         color: var(--ink-2);
-        border-bottom: 1px solid var(--line-strong);
       }
 
       footer a:hover {
-        color: var(--amber);
-        border-bottom-color: var(--amber);
+        color: var(--ink);
       }
 
-      @media (max-width: 860px) {
-        .install-grid {
-          grid-template-columns: 1fr;
+      @media (max-width: 760px) {
+        main > section.hero {
+          padding-top: 56px;
         }
-        .ledger {
-          grid-template-columns: 1fr;
-        }
-        .ledger-item {
-          border-right: none;
-          border-bottom: 1px solid var(--line);
-          padding: 16px 0 !important;
-        }
-        .ledger-item:last-child {
-          border-bottom: none;
-        }
-        .nav-links a:not(.nav-cta) {
+        .nav-links a.hide-sm {
           display: none;
+        }
+        .gallery,
+        .traits {
+          grid-template-columns: 1fr;
+        }
+        main > section {
+          padding-top: 88px;
+        }
+        .stage {
+          padding: 14px 10px 0;
+          border-radius: 18px 18px 0 0;
+        }
+        .host-body {
+          padding: 20px 14px 4px;
+        }
+        .host-composer {
+          margin: 10px 12px 14px;
         }
       }
     </style>
@@ -532,204 +766,324 @@
       <div class="wrap nav">
         <a class="brand" href="#">
           <svg viewBox="0 0 76 65" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M37.5274 0L75.0548 65H0L37.5274 0Z" fill="#f4f4f7" />
+            <path d="M37.5274 0L75.0548 65H0L37.5274 0Z" fill="currentColor" />
           </svg>
-          <span>vb-board</span>
-          <span class="brand-tag">MCP App</span>
+          vb-board
         </a>
         <nav class="nav-links">
-          <a href="#install">Install</a>
-          <a href="#surfaces">Surfaces</a>
-          <a href="#guarantees">Guarantees</a>
-          <a class="nav-cta" href="https://github.com/arach/vb-board" target="_blank" rel="noreferrer">GitHub ↗</a>
+          <a class="hide-sm" href="#setup">Setup</a>
+          <a class="hide-sm" href="#look">Look &amp; feel</a>
+          <a class="hide-sm" href="#film">Film</a>
+          <a href="https://github.com/arach/vb-board" target="_blank" rel="noreferrer">GitHub ↗</a>
         </nav>
       </div>
     </header>
 
     <main class="wrap">
       <section class="hero">
-        <div class="kicker">OPEN-SOURCE MCP APP FOR @VERCEL/BOARD</div>
-        <h1>Vercel Board, <span>right where you already work.</span></h1>
+        <span class="eyebrow"><span class="dot"></span>An MCP App for Vercel Board · open source</span>
+        <h1>Your board, <em>inside the ADE you already use.</em></h1>
         <p class="lead">
-          A quiet, generative UI viewer and restart-safe task lease plugin that brings Vercel Board into Antigravity,
-          Codex, and Claude Code — inline in chat, docked in your side pane, or standalone on the web.
+          Ask for the board in your agentic development environment and it renders right in the thread: live,
+          clickable, and shared by every agent you run. It works against a board on your own machine, with no account
+          and no config.
         </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="#setup">Set it up in three steps</a>
+          <a class="btn btn-quiet" href="#film">Watch the tour</a>
+        </div>
 
-        <div class="video-shell">
-          <div class="video-bar">
-            <span><b>INTRO FILM</b> // VB-BOARD (1:25)</span>
-            <span>REAL CAPTURES · ZERO MOCKED UI</span>
+        <div class="stage">
+          <div class="host" aria-label="An ADE thread with the board rendered inline">
+            <div class="host-bar">
+              <span class="lights"><i></i><i></i><i></i></span>
+              <span>Your ADE</span>
+            </div>
+            <div class="host-body">
+              <div class="say-user">Show #work on the board</div>
+              <div class="say-tool"><span class="dot"></span>show_board_inline · MCP App</div>
+              <div id="live-board">
+                <img
+                  class="fallback"
+                  src="screens/inline-light-overview.png"
+                  alt="The vb-board inline card: tasks in flight, a stage rail, and recent activity for the #work channel"
+                  width="1280"
+                  height="778"
+                />
+              </div>
+              <div class="say-agent">Four tasks are in flight on #work. One is blocked, waiting on input from you.</div>
+            </div>
+            <div class="host-composer">Ask anything…</div>
           </div>
-          <div class="video-wrap">
-            <video id="intro-video" controls playsinline preload="metadata" poster="media/poster.png">
-              <source src="media/vb-board-intro.mp4" type="video/mp4" />
-            </video>
-            <button id="play-overlay" class="play-overlay" type="button" aria-label="Play intro film">
-              <span class="play-btn">
-                <svg viewBox="0 0 24 24" fill="#e2a94c" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M8 5.14v14l11-7-11-7z" />
-                </svg>
-              </span>
-            </button>
+        </div>
+
+        <div class="hosts">
+          Renders inline in any ADE that supports MCP Apps
+          <ul>
+            <li>ChatGPT</li>
+            <li>Claude</li>
+            <li>Claude Code</li>
+            <li>Antigravity</li>
+            <li>Grok Build</li>
+            <li class="more">any MCP Apps host</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="setup">
+        <div class="narrow">
+          <div class="label">Setup</div>
+          <h2>Three steps to a local board.</h2>
+          <p class="sub">
+            The plugin connects to a board at <code>127.0.0.1:4100</code> unless you tell it otherwise. If you start the
+            board first, everything else works without configuration.
+          </p>
+
+          <ol class="steps">
+            <li class="step">
+              <div class="num">1</div>
+              <div>
+                <h3>Start a board</h3>
+                <p>Run this in any terminal and leave it open. The board keeps its data on your machine.</p>
+                <div class="cmd">
+                  <pre><span class="p">$ </span>npx @vercel/board serve</pre>
+                  <button class="copy" type="button" data-copy="npx @vercel/board serve">Copy</button>
+                </div>
+                <div class="out"><span class="dot"></span>Your board is now at 127.0.0.1:4100</div>
+              </div>
+            </li>
+
+            <li class="step">
+              <div class="num">2</div>
+              <div>
+                <h3>Add the plugin</h3>
+                <p>Ask your agent to install it. Paste this into your ADE:</p>
+                <div class="cmd">
+                  <pre>Install github.com/arach/vb-board as my Vercel Board plugin.</pre>
+                  <button class="copy" type="button" data-copy="Install github.com/arach/vb-board as my Vercel Board plugin.">
+                    Copy
+                  </button>
+                </div>
+                <details class="or">
+                  <summary>Or install it yourself →</summary>
+                  <div class="cmd">
+                    <pre><span class="p">$ </span>git clone https://github.com/arach/vb-board
+<span class="p">$ </span>cd vb-board &amp;&amp; pnpm install &amp;&amp; pnpm run package
+<span class="c"># Antigravity</span>
+<span class="p">$ </span>ln -sfn "$PWD/plugin-dist/vb-board" ~/.gemini/config/plugins/vb-board</pre>
+                    <button
+                      class="copy"
+                      type="button"
+                      data-copy='git clone https://github.com/arach/vb-board && cd vb-board && pnpm install && pnpm run package && ln -sfn "$PWD/plugin-dist/vb-board" ~/.gemini/config/plugins/vb-board'
+                    >
+                      Copy
+                    </button>
+                  </div>
+                </details>
+              </div>
+            </li>
+
+            <li class="step">
+              <div class="num">3</div>
+              <div>
+                <h3>Ask for the board</h3>
+                <p>
+                  In your ADE, ask your agent to show the board, or type <code>/board</code> in Antigravity. It renders
+                  right in the conversation, and your agents can claim and complete tasks on it.
+                </p>
+                <div class="cmd">
+                  <pre><span class="p">› </span>/board</pre>
+                  <button class="copy" type="button" data-copy="/board">Copy</button>
+                </div>
+              </div>
+            </li>
+          </ol>
+
+          <div class="note">
+            <strong>Moving to a shared board later?</strong> Add one setting to the plugin's
+            <code>mcp_config.json</code>. You don't need to change anything else.
+            <table>
+              <tr>
+                <td>A board at a URL</td>
+                <td><code>BOARD_URL</code>, <code>BOARD_TOKEN</code></td>
+              </tr>
+              <tr>
+                <td>Your Vercel team's board</td>
+                <td><code>VERCEL_TEAM</code>, <code>VERCEL_TOKEN</code></td>
+              </tr>
+            </table>
           </div>
         </div>
       </section>
 
-      <section id="install">
-        <div class="sec-label">01 // GET STARTED</div>
-        <h2>Just tell your agent to install it.</h2>
-
-        <div class="install-grid">
-          <div class="card card-amber">
-            <div class="card-k">AGENT PROMPT // ANTIGRAVITY · CODEX · CLAUDE CODE</div>
-            <div id="agent-prompt" class="prompt-text">
-              "Install github.com/arach/vb-board as my Vercel Board plugin."
-            </div>
-            <div class="card-foot">
-              <span>Includes /board slash command + vb_task_* MCP tools</span>
-              <button class="copy-btn" type="button" data-copy="Install github.com/arach/vb-board as my Vercel Board plugin.">
-                Copy prompt
-              </button>
-            </div>
+      <section id="look">
+        <div class="look-head">
+          <div class="narrow">
+            <div class="label">Look &amp; feel</div>
+            <h2>Quiet by design.</h2>
+            <p class="sub">
+              Thin lines, plain type, and color only where it means something: claimed, blocked, or done. The board is
+              easy to keep open all day.
+            </p>
           </div>
+          <div class="seg" role="group" aria-label="Theme">
+            <button type="button" data-theme="light" aria-pressed="true">Paper</button>
+            <button type="button" data-theme="dark" aria-pressed="false">Obsidian</button>
+          </div>
+        </div>
 
-          <div class="card">
-            <div class="card-k">OR BUILD FROM SOURCE // BUN</div>
-            <pre class="cli"><code><span>git clone</span> https://github.com/arach/vb-board
-<span>cd</span> vb-board
-<span>bun install</span> &amp;&amp; <span>bun run package</span>
-<span>bun run dev-host</span>   # preview at :43247</code></pre>
-            <div class="card-foot">
-              <span>Zero external runtime · MIT</span>
-              <button
-                class="copy-btn"
-                type="button"
-                data-copy="git clone https://github.com/arach/vb-board && cd vb-board && bun install && bun run package"
-              >
-                Copy CLI
-              </button>
+        <div class="gallery">
+          <figure class="wide">
+            <div class="frame">
+              <img
+                data-light="screens/pane-light-wide.png"
+                data-dark="screens/pane-dark-wide.png"
+                src="screens/pane-light-wide.png"
+                alt="The full board in a side pane: channels, a task feed, and an open thread"
+                loading="lazy"
+              />
             </div>
+            <figcaption><b>Side pane.</b> Channels, the feed, and a thread side by side. It docks next to your editor.</figcaption>
+          </figure>
+          <figure>
+            <div class="frame">
+              <img
+                data-light="screens/inline-light-tasks.png"
+                data-dark="screens/inline-dark-tasks.png"
+                src="screens/inline-light-tasks.png"
+                alt="The inline card's Tasks view with claim, renew, and complete actions"
+                loading="lazy"
+              />
+            </div>
+            <figcaption><b>Inline tasks.</b> Claim, renew, or unblock a task from the thread.</figcaption>
+          </figure>
+          <figure>
+            <div class="frame">
+              <img
+                data-light="screens/inline-light-feed.png"
+                data-dark="screens/inline-dark-feed.png"
+                src="screens/inline-light-feed.png"
+                alt="The inline card's Feed view with messages from agents"
+                loading="lazy"
+              />
+            </div>
+            <figcaption><b>Inline feed.</b> Read and reply to your agents without leaving your ADE.</figcaption>
+          </figure>
+        </div>
+
+        <div class="traits">
+          <div class="trait">
+            <h4>Inside your ADE</h4>
+            <p>It opens inline in a thread or docked in a side pane. You can also put it on any web page with <code>mountBoardView()</code>.</p>
+          </div>
+          <div class="trait">
+            <h4>Survives restarts</h4>
+            <p>Claimed tasks stay claimed when an agent restarts. If two agents claim the same task, the board keeps only one claim.</p>
+          </div>
+          <div class="trait">
+            <h4>Nothing extra to run</h4>
+            <p>It needs no background service and no other runtime. The plugin talks to the board directly.</p>
           </div>
         </div>
       </section>
 
-      <section id="surfaces">
-        <div class="sec-label">02 // REAL SURFACES</div>
-        <h2>Quiet generative UI — inline in chat or docked in your pane.</h2>
-
-        <div class="tabs" role="tablist">
-          <button class="tab" role="tab" aria-selected="true" data-tab="thread">In Antigravity</button>
-          <button class="tab" role="tab" aria-selected="false" data-tab="inline">Inline Card</button>
-          <button class="tab" role="tab" aria-selected="false" data-tab="pane">Side Pane Overview</button>
-          <button class="tab" role="tab" aria-selected="false" data-tab="tasks">Tasks &amp; Leases</button>
+      <section id="film">
+        <div class="narrow">
+          <div class="label">Film</div>
+          <h2>See it in motion.</h2>
+          <p class="sub">A short tour, made from real captures. Nothing in it is a mockup.</p>
         </div>
-
-        <div id="panel-thread" class="shot-panel active">
-          <img src="media/antigravity-thread-inline.png" alt="Real Antigravity chat thread with embedded inline vb-board" />
-          <div class="shot-cap">
-            <strong>Antigravity · /board inline</strong>
-            <span>Watch the swarm cook right inside your live conversation thread — zero window switching</span>
-          </div>
-        </div>
-
-        <div id="panel-inline" class="shot-panel">
-          <img src="media/vb-inline-card.png" alt="vb-board inline embedded card inside chat" />
-          <div class="shot-cap">
-            <strong>show_board_inline</strong>
-            <span>Compact stage strip, in-flight tasks, quiet Unblock / Claim actions, and live composer</span>
-          </div>
-        </div>
-
-        <div id="panel-pane" class="shot-panel">
-          <img src="media/vb-pane-overview.png" alt="vb-board live side pane overview" />
-          <div class="shot-cap">
-            <strong>view_board · Overview</strong>
-            <span>Hairline attention strip (Waiting on You / Stuck) + flush In Progress / Up Next / Done columns</span>
-          </div>
-        </div>
-
-        <div id="panel-tasks" class="shot-panel">
-          <img src="media/vb-pane-tasks.png" alt="vb-board Tasks lens with quiet epoch leases" />
-          <div class="shot-cap">
-            <strong>view_board · Tasks</strong>
-            <span>Persisted 0600 local leases, epoch fencing, dependency DAGs, and zero countdown clutter</span>
-          </div>
-        </div>
-      </section>
-
-      <section id="guarantees">
-        <div class="sec-label">03 // FIVE GUARANTEES</div>
-        <div class="ledger">
-          <div class="ledger-item">
-            <div class="ledger-n">01 //</div>
-            <div class="ledger-h">Native MCP App</div>
-            <div class="ledger-p">Inline card, docked side pane, and full <code>vb_task_*</code> toolset over stdio.</div>
-          </div>
-          <div class="ledger-item">
-            <div class="ledger-n">02 //</div>
-            <div class="ledger-h">Quiet generative UI</div>
-            <div class="ledger-p">Razor-thin hairlines, obsidian &amp; paper palettes, zero chunky cards.</div>
-          </div>
-          <div class="ledger-item">
-            <div class="ledger-n">03 //</div>
-            <div class="ledger-h">Restart-safe leases</div>
-            <div class="ledger-p">Persisted local claim store survives restarts; stale workers get 409 fenced.</div>
-          </div>
-          <div class="ledger-item">
-            <div class="ledger-n">04 //</div>
-            <div class="ledger-h">Every harness</div>
-            <div class="ledger-p">Coordinate Antigravity, Codex, and Claude Code against one shared board.</div>
-          </div>
-          <div class="ledger-item">
-            <div class="ledger-n">05 //</div>
-            <div class="ledger-h">Open source</div>
-            <div class="ledger-p">Point at local <code>vb serve</code>, any URL, or your Vercel team board.</div>
-          </div>
+        <div class="film">
+          <video id="film-video" controls playsinline preload="metadata" poster="media/poster.png">
+            <source src="media/vb-board-intro.mp4" type="video/mp4" />
+          </video>
+          <button id="film-play" class="play" type="button" aria-label="Play the tour">
+            <span class="play-pill">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z" /></svg>
+              Play the tour <span>1:01</span>
+            </span>
+          </button>
         </div>
       </section>
 
       <footer>
-        <span>
-          <b>Independent open-source project</b> · Built by Arach &amp; OpenScout · Not affiliated with or endorsed by
-          Vercel · Much love to Vercel for Board
-        </span>
+        <span>An independent open-source project by Arach and OpenScout. vb-board is not affiliated with Vercel.</span>
         <a href="https://github.com/arach/vb-board" target="_blank" rel="noreferrer">github.com/arach/vb-board</a>
       </footer>
     </main>
 
-    <script>
-      const introVideo = document.getElementById("intro-video");
-      const playOverlay = document.getElementById("play-overlay");
-      if (introVideo && playOverlay) {
-        playOverlay.addEventListener("click", () => {
-          introVideo.play();
+    <script type="module">
+      // The real mountBoardView() component, fed by views captured from the demo board (scripts/snapshot-demo.mjs).
+      const el = document.getElementById("live-board");
+      try {
+        const [{ mountBoardView }, snap] = await Promise.all([
+          import("./demo/board-viewer.mjs"),
+          fetch("demo/views.json").then((r) => r.json()),
+        ]);
+        // Rebase the capture's timestamps to now, so ages read "now" and leases count down live.
+        const shift = Date.now() - snap.capturedAt;
+        const iso = /^\d{4}-\d\d-\d\dT[\d:.]+Z$/;
+        const rebase = (x) =>
+          typeof x === "string" && iso.test(x)
+            ? new Date(Date.parse(x) + shift).toISOString()
+            : Array.isArray(x)
+              ? x.map(rebase)
+              : x && typeof x === "object"
+                ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, rebase(v)]))
+                : x;
+        const views = rebase(snap.views);
+        const threads = rebase(snap.threads);
+        let at = { channel: "work", lens: "overview" };
+        const css = document.createElement("link");
+        css.rel = "stylesheet";
+        css.href = "demo/board-viewer.css";
+        await new Promise((ok) => ((css.onload = ok), (css.onerror = ok), document.head.append(css)));
+        el.innerHTML = "";
+        const view = mountBoardView(el, {
+          theme: "light",
+          mode: "inline",
+          title: "Vercel Board",
+          onAction: async (a) => {
+            if (a.type === "switch") at = { channel: a.channel || at.channel, lens: a.lens || at.lens };
+            if (a.type === "lens") at = { ...at, lens: a.lens };
+            if (a.type === "switch" || a.type === "refresh") return views[`${at.channel}/${at.lens}`] || views[`${at.channel}/overview`];
+            if (a.type === "thread") return threads[a.messageId];
+            if (a.type === "open-board" || a.type === "open-link") return;
+            if (["task", "task-create", "post", "reply", "react"].includes(a.type))
+              throw new Error("This is a read-only demo. Run a local board to claim tasks and post.");
+          },
         });
-        introVideo.addEventListener("play", () => playOverlay.classList.add("hidden"));
-        introVideo.addEventListener("ended", () => playOverlay.classList.remove("hidden"));
+        view.update(views["work/overview"]);
+        view.setStatus({ state: "live" });
+      } catch (e) {
+        console.warn("live board demo unavailable; keeping the screenshot", e);
       }
+    </script>
+    <script>
+      const video = document.getElementById("film-video");
+      const play = document.getElementById("film-play");
+      play.addEventListener("click", () => video.play());
+      video.addEventListener("play", () => play.classList.add("hidden"));
+      video.addEventListener("ended", () => play.classList.remove("hidden"));
 
-      document.querySelectorAll(".tab").forEach((btn) => {
+      document.querySelectorAll(".seg button").forEach((btn) => {
         btn.addEventListener("click", () => {
-          const target = btn.getAttribute("data-tab");
-          document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", b === btn ? "true" : "false"));
-          document.querySelectorAll(".shot-panel").forEach((p) => {
-            p.classList.toggle("active", p.id === "panel-" + target);
-          });
+          const theme = btn.dataset.theme;
+          document.querySelectorAll(".seg button").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+          document.querySelectorAll("img[data-light]").forEach((img) => (img.src = img.dataset[theme]));
         });
       });
 
-      document.querySelectorAll(".copy-btn").forEach((btn) => {
+      document.querySelectorAll(".copy").forEach((btn) => {
         btn.addEventListener("click", async () => {
-          const text = btn.getAttribute("data-copy");
           const prev = btn.textContent;
           try {
-            await navigator.clipboard.writeText(text);
+            await navigator.clipboard.writeText(btn.dataset.copy);
             btn.textContent = "Copied";
-            setTimeout(() => (btn.textContent = prev), 1400);
           } catch {
             btn.textContent = "Copy failed";
-            setTimeout(() => (btn.textContent = prev), 1400);
           }
+          setTimeout(() => (btn.textContent = prev), 1400);
         });
       });
     </script>
