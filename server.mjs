@@ -98,9 +98,7 @@ export function createAppServer({ adapter, env = process.env, htmlPath, claimSto
       return await buildViewOn(args);
     } catch (e) {
       if (args.board || !vb.isDemo || !isUnreachable(e)) throw e;
-      const where = vb.mode === "serve" ? "No board is running at 127.0.0.1:4100" : `Can't reach ${vb.label || vb.url}`;
-      const hint = vb.mode === "serve" ? "Start one with `bunx @vercel/board serve`." : "Check the board settings.";
-      return buildViewOn({ ...args, board: DEMO_BOARD }, [`${where}, so this is the demo board. ${hint}`]);
+      return buildViewOn({ ...args, board: DEMO_BOARD }, [`${unreachable().where}, so this is the demo board. ${unreachable().hint}`]);
     }
   }
 
@@ -185,11 +183,19 @@ export function createAppServer({ adapter, env = process.env, htmlPath, claimSto
     );
   }
 
+  /** What to tell a person when the board isn't there: where we looked, and the one command that fixes it. */
+  function unreachable() {
+    if (vb.mode === "serve") return { where: `No board is running at ${hostOf(vb.url)}`, hint: "Start one with: bunx @vercel/board serve" };
+    return { where: `Can't reach ${vb.label || vb.url}`, hint: "Check that the board is up, and the board settings." };
+  }
+
   const ok = (view) => ({ content: [{ type: "text", text: summarizeView(view) }], structuredContent: view });
   const fail = (e) =>
     e instanceof TaskError
       ? { content: [{ type: "text", text: `${e.code}: ${e.message}${e.hint ? ` (${e.hint})` : ""}` }], structuredContent: { error: e.info }, isError: true }
-      : { content: [{ type: "text", text: `Vercel Board error: ${e?.message || e}${e?.hint ? ` (${e.hint})` : ""}` }], isError: true };
+      : isUnreachable(e)
+        ? { content: [{ type: "text", text: `${unreachable().where}. ${unreachable().hint}` }], isError: true }
+        : { content: [{ type: "text", text: `Vercel Board error: ${e?.message || e}${e?.hint ? ` (${e.hint})` : ""}` }], isError: true };
   const viewArgs = (args, channel) => ({ board: args.board, channel: args.channel || channel, lens: args.lens, spec: args.spec, limit: args.limit });
 
   async function runTool(name, args) {
@@ -309,6 +315,14 @@ function mergeTasks(listed, threads) {
   const out = listed.map((t) => byId.get(t.id) || t);
   for (const t of fromFeed) if (!out.some((x) => x.id === t.id)) out.push(t);
   return out.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+}
+
+function hostOf(url) {
+  try {
+    return new URL(url).host;
+  } catch {
+    return String(url);
+  }
 }
 
 function ensureChannel(channels, channel) {

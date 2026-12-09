@@ -906,9 +906,13 @@ export function mountBoardView(el, options = {}) {
     if (v.truncated) html = `<div class="vb-notes">Older threads were trimmed to fit.</div>` + html;
     list.innerHTML = notes + html;
     // Feed reads bottom-up (newest last): stay pinned to the bottom unless the user scrolled up.
-    if (!v.sections && st.lens === "feed" && (atBottom || !list.dataset.seen)) list.scrollTop = list.scrollHeight;
-    else list.scrollTop = keep;
+    // Every other lens reads top-down, so a new lens (or channel) starts at the top.
+    const place = `${v.channel}|${v.sections ? "spec" : st.lens}`;
+    const moved = list.dataset.place !== place;
+    if (!v.sections && st.lens === "feed" && (atBottom || moved || !list.dataset.seen)) list.scrollTop = list.scrollHeight;
+    else list.scrollTop = moved ? 0 : keep;
     list.dataset.seen = "1";
+    list.dataset.place = place;
   }
 
   function renderInsp() {

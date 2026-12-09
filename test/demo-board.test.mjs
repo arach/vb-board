@@ -28,6 +28,7 @@ test("board: demo opens the demo explicitly; a named real board that is down sti
   assert.equal((await call(app, "show_board_inline", { board: "demo" })).structuredContent.board.name, "demo");
   const down = await call(app, "show_board_inline", { board: "default" });
   assert.equal(down.isError, true);
+  assert.match(down.content[0].text, /^Can't reach /); // plain words and the fix, not "fetch failed"
 });
 
 test("VB_DEMO_BOARD=off: no demo board and no fallback", async () => {
@@ -61,4 +62,13 @@ test("initialize instructions carry the conventions and the demo board", async (
   const r = await app.handle({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
   assert.match(r.result.instructions, /#work \(the task queue\)/);
   assert.match(r.result.instructions, /board: "demo"/);
+});
+
+test("no local board: the note and the error name the command, without markdown", async () => {
+  const local = { VB_MODE: "serve", BOARD_URL: "http://127.0.0.1:9/api/board", VB_CLAIMS_FILE: env.VB_CLAIMS_FILE };
+  const app = createAppServer({ env: local });
+  const v = (await call(app, "show_board_inline", {})).structuredContent;
+  assert.equal(v.notes[0], "No board is running at 127.0.0.1:9, so this is the demo board. Start one with: bunx @vercel/board serve");
+  const down = await call(app, "show_board_inline", { board: "Local board" });
+  assert.equal(down.content[0].text, "No board is running at 127.0.0.1:9. Start one with: bunx @vercel/board serve");
 });

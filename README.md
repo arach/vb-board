@@ -56,9 +56,9 @@ Zero background daemon, zero Scout dependency, and zero external runtime:
 ## Quickstart: Antigravity plugin
 
 ```bash
-git clone <repo-url> vb-mcp-app && cd vb-mcp-app
-pnpm install                     # or npm install; both build dist/ through `prepare`
-npm run package                  # → plugin-dist/vb-board (server bundled with @vercel/board)
+git clone https://github.com/arach/vb-board && cd vb-board
+bun install                      # builds dist/ through `prepare` (npm or pnpm work too)
+bun run package                  # → plugin-dist/vb-board (server bundled with @vercel/board)
 ln -sfn "$PWD/plugin-dist/vb-board" ~/.gemini/config/plugins/vb-board
 ```
 
@@ -66,12 +66,12 @@ Antigravity finds the plugin automatically. Try `/board`, `/board overview #work
 MCP server is named `vb-board_board`.
 
 **Choose the board.** Add one of these to the `env` block of `plugin-dist/vb-board/mcp_config.json` and
-restart the server from MCP Servers settings. `npm run package` keeps that local file; it copies
+restart the server from MCP Servers settings. `bun run package` keeps that local file; it copies
 `plugin/mcp_config.json` only when none exists, or when `VB_PLUGIN_RESET_CONFIG=1` is set.
 
 | To use | Set |
 | --- | --- |
-| A local board (`npx @vercel/board serve`) | nothing: this is the default, `http://127.0.0.1:4100/api/board` |
+| A local board (`bunx @vercel/board serve`) | nothing: this is the default, `http://127.0.0.1:4100/api/board` |
 | A board at a URL | `"BOARD_URL": "https://…/api/board"`, `"BOARD_TOKEN": "…"` |
 | Your Vercel team's board | `"VERCEL_TEAM": "acme"`, `"VERCEL_TOKEN": "…"` (+ `"BOARD_NAME": "security"`) |
 
@@ -87,10 +87,10 @@ local `mcp_config.json` only.
 ## Quickstart: local preview
 
 ```bash
-npm run demo                     # the demo board, and opens the inline card in your browser
-npm run dev-host                 # demo board in memory → http://127.0.0.1:43247/
-VB_DEV_LIVE=1 VERCEL_TEAM=acme VERCEL_TOKEN=… npm run dev-host       # your team's board
-VB_DEV_LIVE=1 npm run dev-host   # with `npx @vercel/board serve` running in another terminal
+bun run demo                     # the demo board, and opens the inline card in your browser
+bun run dev-host                 # demo board in memory → http://127.0.0.1:43247/
+VB_DEV_LIVE=1 VERCEL_TEAM=acme VERCEL_TOKEN=… bun run dev-host       # your team's board
+VB_DEV_LIVE=1 bun run dev-host   # with `bunx @vercel/board serve` running in another terminal
 ```
 
 `/` links every view:
@@ -110,7 +110,7 @@ The server is a plain stdio MCP server, so any MCP host can run it. Build the se
 first (no `node_modules` needed at runtime):
 
 ```bash
-cd vb-mcp-app && pnpm install && npm run package    # → plugin-dist/vb-board/server.mjs + board-view.html
+cd vb-board && bun install && bun run package    # → plugin-dist/vb-board/server.mjs + board-view.html
 ```
 
 **Codex CLI, one command.** Run it from the repo root so `$PWD` expands to absolute paths. This uses the
@@ -317,7 +317,7 @@ board's `claim_lost` appears in the toast.
 ## Dry-run demo
 
 ```bash
-npm run demo:leases       # = node scripts/demo-dry-run.mjs  (or: node dev-host.mjs --demo)
+bun run demo:leases       # = node scripts/demo-dry-run.mjs  (or: node dev-host.mjs --demo)
 ```
 
 The demo runs a real `@vercel/board` (`local()` behind its own `fetch` handler) at
@@ -427,9 +427,9 @@ test/                unit, server, stdio MCP smoke, task-lease E2E, demo smoke; 
 ## Develop
 
 ```bash
-npm test             # build + package + unit, server, stdio MCP smoke, task-lease E2E (real board over HTTP), demo smoke
-npm run dev-host     # http://127.0.0.1:43247/
-npm i --no-save puppeteer-core && npm run shots      # → docs/screens/*.png (uses your installed Chrome; CHROME_PATH to override)
+bun run test         # build + package + unit, server, stdio MCP smoke, task-lease E2E (real board over HTTP), demo smoke
+bun run dev-host     # http://127.0.0.1:43247/ (the next free port if it's busy)
+bun add --no-save puppeteer-core && bun run shots      # → docs/screens/*.png (uses your installed Chrome; CHROME_PATH to override)
 ```
 
 Requires Node 22.18 or later.

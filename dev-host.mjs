@@ -142,8 +142,17 @@ const server = createServer(async (req, res) => {
   res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
   res.end(url.pathname === "/component" ? componentPage(url.searchParams) : url.pathname === "/" && !url.search ? indexPage() : hostPage);
 });
-await new Promise((r) => server.listen(port, "127.0.0.1", r));
+// A busy port isn't an error: take the next free one (up to 20 tries), and say so.
+for (let p = port, tries = 0; ; p++, tries++) {
+  const err = await new Promise((r) => {
+    server.once("error", r);
+    server.listen(p, "127.0.0.1", () => (server.off("error", r), r(null)));
+  });
+  if (!err) break;
+  if (err.code !== "EADDRINUSE" || port === 0 || tries >= 20) throw err;
+}
 const bound = server.address().port;
+if (port && bound !== port) console.log(`  Port ${port} is busy, so vb-board is using ${bound}.`);
 return { server, port: bound, url: `http://127.0.0.1:${bound}`, close: () => (server.closeAllConnections?.(), new Promise((r) => server.close(r))) };
 }
 
