@@ -85,6 +85,12 @@
         .lights i {
           background: rgba(236, 235, 230, 0.12) !important;
         }
+
+        .coin {
+          background: #f4f3ef;
+          border-color: rgba(236, 235, 230, 0.25);
+          box-shadow: 0 0 0 3px var(--paper), 0 8px 18px -8px rgba(0, 0, 0, 0.6);
+        }
       }
 
       * {
@@ -178,16 +184,56 @@
         text-align: center;
       }
 
-      .eyebrow {
+      /* The Vercel mark sits inline in the headline, sized to the cap height */
+      .vercel-mark {
+        display: inline-block;
+        width: 0.74em;
+        height: 0.64em;
+        margin: 0 0.16em 0 0.2em;
+        vertical-align: baseline;
+      }
+
+      /* Line two keeps together when it fits; the coins never leave "ADE" */
+      .h1-line {
+        display: inline-block;
+      }
+
+      .h1-keep {
+        white-space: nowrap;
+      }
+
+      /* ADE marks as a row of slightly overlapping coins, inline at the end of the headline */
+      .coins {
         display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        font-size: 13px;
-        color: var(--ink-2);
-        padding: 5px 12px 5px 10px;
-        border: 1px solid var(--line-2);
-        border-radius: 999px;
-        background: var(--sheet);
+        vertical-align: -0.08em;
+        margin-left: 0.2em;
+      }
+
+      .coin {
+        width: 0.84em;
+        height: 0.84em;
+        border-radius: 50%;
+        background: #ffffff;
+        border: 1px solid rgba(27, 27, 25, 0.1);
+        box-shadow: 0 1px 2px rgba(27, 27, 25, 0.06), 0 6px 14px -6px rgba(27, 27, 25, 0.22);
+        display: grid;
+        place-items: center;
+      }
+
+      .coin + .coin {
+        margin-left: -0.24em;
+      }
+
+      .coin img {
+        width: 54%;
+        height: 54%;
+        display: block;
+      }
+
+      .coin img.square {
+        width: 58%;
+        height: 58%;
+        border-radius: 22%;
       }
 
       .dot {
@@ -198,12 +244,12 @@
       }
 
       h1 {
-        margin: 28px auto 0;
+        margin: 0 auto;
         font-size: clamp(38px, 5.6vw, 60px);
         font-weight: 500;
         line-height: 1.06;
         letter-spacing: -0.035em;
-        max-width: 760px;
+        max-width: 980px;
       }
 
       h1 em {
@@ -861,12 +907,18 @@
 
     <main class="wrap">
       <section class="hero">
-        <span class="eyebrow"><span class="dot"></span>An MCP App for Vercel Board · open source</span>
-        <h1>Your board, <em>inside the ADE you already use.</em></h1>
+        <h1>
+          Your<svg class="vercel-mark" viewBox="0 0 76 65" role="img" aria-label="Vercel"><path d="M37.5274 0L75.0548 65H0L37.5274 0Z" fill="currentColor" /></svg>Board,
+          <span class="h1-line"><em>inside your favorite</em> <span class="h1-keep"><em>ADE</em><span class="coins">
+            <span class="coin"><img src="logos/chatgpt.svg" alt="ChatGPT" /></span>
+            <span class="coin"><img src="logos/claude.svg" alt="Claude" /></span>
+            <span class="coin"><img src="logos/antigravity.svg" alt="Antigravity" /></span>
+            <span class="coin"><img class="square" src="logos/grok.svg" alt="Grok" /></span>
+          </span></span></span>
+        </h1>
         <p class="lead">
-          Ask for the board in your agentic development environment and it renders right in the thread: live,
-          clickable, and shared by every agent you run. It works against a board on your own machine, with no account
-          and no config.
+          Ask for the board and it renders right in the thread: live, clickable, and shared by every agent you run. It
+          runs on your own machine, with no account and no config.
         </p>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#setup">Set it up in three steps</a>
