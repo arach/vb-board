@@ -85,12 +85,6 @@
         .lights i {
           background: rgba(236, 235, 230, 0.12) !important;
         }
-
-        .coin {
-          background: #f4f3ef;
-          border-color: rgba(236, 235, 230, 0.25);
-          box-shadow: 0 0 0 3px var(--paper), 0 8px 18px -8px rgba(0, 0, 0, 0.6);
-        }
       }
 
       * {
@@ -184,13 +178,38 @@
         text-align: center;
       }
 
-      /* The Vercel mark sits inline in the headline, sized to the cap height */
+      /* The Vercel mark, treated the way vercel.com's hero does: a solid triangle with a soft halo behind it
+         and a blurred shadow pooling underneath, so it reads as an object rather than a glyph. */
       .vercel-mark {
+        position: relative;
         display: inline-block;
-        width: 0.74em;
-        height: 0.64em;
-        margin: 0 0.16em 0 0.2em;
-        vertical-align: baseline;
+        width: 0.8em;
+        height: 0.7em;
+        margin: 0 0.2em 0 0.22em;
+        vertical-align: -0.02em;
+        z-index: -1;
+      }
+
+      .vercel-mark::before {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: 56%;
+        width: 2.1em;
+        height: 2.1em;
+        transform: translate(-50%, -50%);
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.7) 32%, rgba(255, 255, 255, 0) 68%);
+        z-index: -1;
+        pointer-events: none;
+      }
+
+      .vercel-mark svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+        filter: drop-shadow(0 0.05em 0.035em rgba(27, 27, 25, 0.32)) drop-shadow(0 0.16em 0.14em rgba(27, 27, 25, 0.2));
       }
 
       /* Line two keeps together when it fits; the coins never leave "ADE" */
@@ -236,6 +255,22 @@
         border-radius: 22%;
       }
 
+      @media (prefers-color-scheme: dark) {
+        .vercel-mark::before {
+          background: radial-gradient(circle, rgba(236, 235, 230, 0.16) 0%, rgba(236, 235, 230, 0.07) 34%, rgba(236, 235, 230, 0) 68%);
+        }
+
+        .vercel-mark svg {
+          filter: drop-shadow(0 0.05em 0.035em rgba(0, 0, 0, 0.6)) drop-shadow(0 0.16em 0.14em rgba(0, 0, 0, 0.5));
+        }
+
+        .coin {
+          background: #f4f3ef;
+          border-color: rgba(236, 235, 230, 0.25);
+          box-shadow: 0 0 0 3px var(--paper), 0 8px 18px -8px rgba(0, 0, 0, 0.6);
+        }
+      }
+
       .dot {
         width: 6px;
         height: 6px;
@@ -244,6 +279,8 @@
       }
 
       h1 {
+        position: relative;
+        isolation: isolate;
         margin: 0 auto;
         font-size: clamp(38px, 5.6vw, 60px);
         font-weight: 500;
@@ -908,7 +945,7 @@
     <main class="wrap">
       <section class="hero">
         <h1>
-          Your<svg class="vercel-mark" viewBox="0 0 76 65" role="img" aria-label="Vercel"><path d="M37.5274 0L75.0548 65H0L37.5274 0Z" fill="currentColor" /></svg>Board,
+          Your<span class="vercel-mark" role="img" aria-label="Vercel"><svg viewBox="0 0 115 100" aria-hidden="true"><path d="M57.5 0 115 100H0z" fill="currentColor" /></svg></span>Board,
           <span class="h1-line"><em>inside your favorite</em> <span class="h1-keep"><em>ADE</em><span class="coins">
             <span class="coin"><img src="logos/chatgpt.svg" alt="ChatGPT" /></span>
             <span class="coin"><img src="logos/claude.svg" alt="Claude" /></span>
