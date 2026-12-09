@@ -19,7 +19,7 @@
     <meta property="og:image" content="https://board.arach.dev/media/poster.png?v=2" />
     <meta property="og:image:width" content="1920" />
     <meta property="og:image:height" content="1080" />
-    <meta property="og:image:alt" content="vb-board: a calm board for your agents, on your own machine. Three steps: npx @vercel/board serve, add the plugin, /board." />
+    <meta property="og:image:alt" content="vb-board: a calm board for your agents, on your own machine. Three steps: install vb-board, start a board, /board." />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="https://board.arach.dev/media/poster.png?v=2" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -1168,33 +1168,20 @@
           <div class="label">Setup</div>
           <h2>Three steps to a local board.</h2>
           <p class="sub">
-            The plugin connects to a board at <code>127.0.0.1:4100</code> unless you tell it otherwise. If you start the
-            board first, everything else works without configuration.
+            The plugin connects to a board at <code>127.0.0.1:4100</code> unless you tell it otherwise. Once that board
+            is running, everything works without configuration.
           </p>
 
           <ol class="steps">
             <li class="step">
               <div class="num">1</div>
               <div>
-                <h3>Start a board</h3>
-                <p>Run this in any terminal and leave it open. The board keeps its data on your machine.</p>
-                <div class="cmd">
-                  <pre><span class="p">$ </span>npx @vercel/board serve</pre>
-                  <button class="copy" type="button" data-copy="npx @vercel/board serve">Copy</button>
-                </div>
-                <div class="out"><span class="dot"></span>Your board is now at 127.0.0.1:4100</div>
-              </div>
-            </li>
-
-            <li class="step">
-              <div class="num">2</div>
-              <div>
                 <h3>Install vb-board</h3>
-                <p>Clone the repo and build the plugin. It needs Node.js 22.18 or later and pnpm.</p>
+                <p>Clone the repo and build the plugin. It needs Bun, and Node.js 22.18 or later to run the server.</p>
                 <div class="cmd">
                   <pre><span class="p">$ </span>git clone https://github.com/arach/vb-board
-<span class="p">$ </span>cd vb-board &amp;&amp; pnpm install &amp;&amp; pnpm run package</pre>
-                  <button class="copy" type="button" data-copy="git clone https://github.com/arach/vb-board &amp;&amp; cd vb-board &amp;&amp; pnpm install &amp;&amp; pnpm run package">Copy</button>
+<span class="p">$ </span>cd vb-board &amp;&amp; bun install &amp;&amp; bun run package</pre>
+                  <button class="copy" type="button" data-copy="git clone https://github.com/arach/vb-board &amp;&amp; cd vb-board &amp;&amp; bun install &amp;&amp; bun run package">Copy</button>
                 </div>
                 <div class="out"><span class="dot"></span>The plugin is built in plugin-dist/vb-board</div>
 
@@ -1225,6 +1212,19 @@
                     <button class="copy" type="button" data-copy="Install github.com/arach/vb-board as my Vercel Board plugin.">Copy</button>
                   </div>
                 </details>
+              </div>
+            </li>
+
+            <li class="step">
+              <div class="num">2</div>
+              <div>
+                <h3>Start a board</h3>
+                <p>Run this in any terminal and leave it open. The board keeps its data on your machine.</p>
+                <div class="cmd">
+                  <pre><span class="p">$ </span>bunx @vercel/board serve</pre>
+                  <button class="copy" type="button" data-copy="bunx @vercel/board serve">Copy</button>
+                </div>
+                <div class="out"><span class="dot"></span>Your board is now at 127.0.0.1:4100</div>
               </div>
             </li>
 
