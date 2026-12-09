@@ -647,69 +647,97 @@
         color: var(--ink-2);
       }
 
-      /* Film */
+      /* Film: Linea's <linea-video> player (player/linea-video.*), re-tokened to the paper palette */
       .film {
         margin-top: 40px;
-        position: relative;
         border-radius: 18px;
         overflow: hidden;
-        background: var(--well);
+        border: 1px solid var(--line);
+        background: var(--sheet);
+        box-shadow: var(--shadow);
+      }
+
+      .film linea-video {
+        --paper: var(--sheet);
+        --paper-2: var(--sheet);
+        --rule: var(--line-2);
+        --copper: var(--ink);
+        --serif: var(--sans);
+      }
+
+      .film .lv-shell {
+        border: 0;
+        background: var(--sheet);
+      }
+
+      .film .lv-stage,
+      .film .lv-stage video {
+        background: var(--paper);
+      }
+
+      .film .lv-stage video {
         aspect-ratio: 16 / 9;
       }
 
-      .film video {
-        display: block;
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-        background: #000;
-      }
-
-      .film .play {
-        position: absolute;
-        inset: 0;
-        border: 0;
-        background: transparent;
-        cursor: pointer;
-        display: flex;
-        align-items: flex-end;
-        justify-content: flex-start;
+      .film .lv-overlay {
+        background: none;
+        place-items: end end;
         padding: 26px;
       }
 
-      .film .play.hidden {
+      .film .lv-overlay-badge {
+        gap: 10px;
+        height: 44px;
+        padding: 0 18px 0 8px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.94);
+        box-shadow: var(--shadow);
+        font: 500 14px/1 var(--sans);
+        letter-spacing: 0;
+      }
+
+      .film .lv-overlay:hover .lv-overlay-badge,
+      .film .lv-overlay:focus-visible .lv-overlay-badge {
+        transform: translateY(-1px);
+        border-color: var(--line-2);
+      }
+
+      .film .lv-overlay-icon {
+        background: var(--ink);
+      }
+
+      .film .lv-scrubber {
+        height: 20px;
+        padding: 0 18px;
+        margin-top: 6px;
+      }
+
+      .film .lv-seek {
+        height: 3px;
+        border-radius: 999px;
+      }
+
+      .film .lv-seek::-webkit-slider-thumb {
+        border-color: var(--sheet);
+      }
+
+      .film .lv-toolbar {
+        padding: 6px 18px 14px;
+        font: 500 12.5px/1.4 var(--mono);
+      }
+
+      .film .lv-btn[hidden] {
         display: none;
       }
 
-      .play-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 10px;
-        height: 44px;
-        padding: 0 18px 0 14px;
-        border-radius: 999px;
-        background: rgba(255, 255, 255, 0.92);
-        backdrop-filter: blur(8px);
-        box-shadow: var(--shadow);
-        font-family: var(--sans);
-        font-size: 14px;
-        font-weight: 500;
+      .film .lv-btn[aria-pressed="true"] {
         color: var(--ink);
-        transition: transform 160ms ease;
       }
 
-      .film .play:hover .play-pill {
-        transform: translateY(-1px);
-      }
-
-      .play-pill svg {
-        width: 16px;
-        height: 16px;
-      }
-
-      .play-pill span {
-        color: var(--ink-3);
-        font-weight: 400;
+      .film .lv-status {
+        color: var(--ink-2);
+        font-family: var(--mono);
       }
 
       /* Footer */
@@ -760,6 +788,8 @@
         }
       }
     </style>
+    <link rel="stylesheet" href="player/linea-video.css" />
+    <script type="module" src="player/linea-video.js"></script>
   </head>
   <body>
     <header>
@@ -994,15 +1024,11 @@
           <p class="sub">A short tour, made from real captures. Nothing in it is a mockup.</p>
         </div>
         <div class="film">
-          <video id="film-video" controls playsinline preload="metadata" poster="media/poster.png">
-            <source src="media/vb-board-intro.mp4?v=2" type="video/mp4" />
-          </video>
-          <button id="film-play" class="play" type="button" aria-label="Play the tour">
-            <span class="play-pill">
-              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7z" /></svg>
-              Play the tour <span>1:01</span>
-            </span>
-          </button>
+          <linea-video title="the vb-board tour" play-label="Play the tour" duration="60.6">
+            <video controls playsinline preload="metadata" poster="media/poster.png">
+              <source src="media/vb-board-intro.mp4?v=2" type="video/mp4" />
+            </video>
+          </linea-video>
         </div>
       </section>
 
@@ -1060,12 +1086,6 @@
       }
     </script>
     <script>
-      const video = document.getElementById("film-video");
-      const play = document.getElementById("film-play");
-      play.addEventListener("click", () => video.play());
-      video.addEventListener("play", () => play.classList.add("hidden"));
-      video.addEventListener("ended", () => play.classList.remove("hidden"));
-
       document.querySelectorAll(".seg button").forEach((btn) => {
         btn.addEventListener("click", () => {
           const theme = btn.dataset.theme;
