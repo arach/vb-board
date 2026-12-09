@@ -3,7 +3,7 @@
  * Recorded dry run: a real @vercel/board over HTTP, a 3-task release DAG, and the real UI, stepped
  * through Claim -> Restart + Renew -> lease expiry -> 409 claim_lost fencing -> Block -> Complete + Unlock.
  *
- *   node scripts/demo-dry-run.mjs            # or: node dev-host.mjs --demo, npm run demo
+ *   node scripts/demo-dry-run.mjs            # or: node dev-host.mjs --demo, npm run demo:leases
  *     --lease 30      lease seconds for worker A (the local board's floor is 30)
  *     --fast          skip the real wait for expiry by moving the board's clock (dry runs; not for footage)
  *     --auto          run every step without waiting for Enter (pauses --pause ms between steps)

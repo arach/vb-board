@@ -22,7 +22,7 @@ See the inline card before you set anything up. It runs on a demo board, so you 
 
 ```bash
 git clone https://github.com/arach/vb-board && cd vb-board
-bun install && bun run try       # opens the card in your browser
+bun install && bun run demo      # opens the card in your browser
 ```
 
 Inside an ADE, `/board demo` shows the same card on a sample board. Until your own board is running,
@@ -71,7 +71,7 @@ local `mcp_config.json` only.
 ## Quickstart: local preview
 
 ```bash
-npm run try                      # the demo board, and opens the inline card in your browser
+npm run demo                     # the demo board, and opens the inline card in your browser
 npm run dev-host                 # demo board in memory → http://127.0.0.1:43247/
 VB_DEV_LIVE=1 VERCEL_TEAM=acme VERCEL_TOKEN=… npm run dev-host       # your team's board
 VB_DEV_LIVE=1 npm run dev-host   # with `npx @vercel/board serve` running in another terminal
@@ -301,7 +301,7 @@ board's `claim_lost` appears in the toast.
 ## Dry-run demo
 
 ```bash
-npm run demo              # = node scripts/demo-dry-run.mjs  (or: node dev-host.mjs --demo)
+npm run demo:leases       # = node scripts/demo-dry-run.mjs  (or: node dev-host.mjs --demo)
 ```
 
 The demo runs a real `@vercel/board` (`local()` behind its own `fetch` handler) at
