@@ -892,6 +892,106 @@
         font-family: var(--mono);
       }
 
+      /* FAQ: the heading stays put on the left while the questions run down the right */
+      .faq {
+        display: grid;
+        grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+        gap: 64px;
+        align-items: start;
+      }
+
+      .faq-head {
+        position: sticky;
+        top: 96px;
+      }
+
+      .faq-list {
+        border-top: 1px solid var(--line-2);
+      }
+
+      .faq-list details {
+        border-bottom: 1px solid var(--line-2);
+      }
+
+      .faq-list summary {
+        display: flex;
+        align-items: baseline;
+        gap: 16px;
+        padding: 20px 2px;
+        cursor: pointer;
+        list-style: none;
+        font-size: 17px;
+        font-weight: 500;
+        letter-spacing: -0.012em;
+        color: var(--ink);
+      }
+
+      .faq-list summary::-webkit-details-marker {
+        display: none;
+      }
+
+      /* A drawn plus that turns into a minus */
+      .faq-list summary::after {
+        content: "";
+        flex: none;
+        margin-left: auto;
+        width: 11px;
+        height: 11px;
+        background:
+          linear-gradient(var(--ink-3), var(--ink-3)) center / 11px 1.5px no-repeat,
+          linear-gradient(var(--ink-3), var(--ink-3)) center / 1.5px 11px no-repeat;
+        transition: background-size 160ms ease;
+      }
+
+      .faq-list details[open] summary::after {
+        background-size: 11px 1.5px, 1.5px 0;
+      }
+
+      .faq-list summary:hover::after {
+        background:
+          linear-gradient(var(--ink), var(--ink)) center / 11px 1.5px no-repeat,
+          linear-gradient(var(--ink), var(--ink)) center / 1.5px 11px no-repeat;
+      }
+
+      .faq-list details[open] summary:hover::after {
+        background-size: 11px 1.5px, 1.5px 0;
+      }
+
+      .faq-list details p {
+        max-width: 600px;
+        padding: 0 2px 22px;
+        margin-top: -4px;
+        font-size: 15.5px;
+        line-height: 1.65;
+        color: var(--ink-2);
+      }
+
+      .faq-list a {
+        color: var(--ink);
+        text-decoration: underline;
+        text-decoration-color: var(--line-2);
+        text-underline-offset: 3px;
+      }
+
+      .faq-list a:hover {
+        text-decoration-color: var(--ink-3);
+      }
+
+      @media (max-width: 760px) {
+        .faq {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 32px;
+        }
+
+        .faq-head {
+          position: static;
+        }
+
+        .faq-list summary {
+          font-size: 16px;
+        }
+      }
+
       /* Footer */
       footer {
         margin-top: 140px;
@@ -954,8 +1054,9 @@
         </a>
         <nav class="nav-links">
           <a class="hide-sm" href="#setup">Setup</a>
-          <a class="hide-sm" href="#look">Look &amp; feel</a>
           <a class="hide-sm" href="#film">Film</a>
+          <a class="hide-sm" href="#look">Look &amp; feel</a>
+          <a class="hide-sm" href="#faq">FAQ</a>
           <a href="https://github.com/arach/vb-board" target="_blank" rel="noreferrer">GitHub ↗</a>
         </nav>
       </div>
@@ -1107,14 +1208,46 @@
         </div>
       </section>
 
+      <section id="film">
+        <div class="narrow">
+          <div class="label">Film</div>
+          <h2>See it in motion.</h2>
+          <p class="sub">A short tour, made from real captures. Nothing in it is a mockup.</p>
+        </div>
+        <div class="film">
+          <linea-video title="the vb-board tour" play-label="Play the tour" duration="60.6">
+            <video controls playsinline preload="metadata" poster="media/poster.png?v=2">
+              <source src="media/vb-board-intro.mp4?v=3" type="video/mp4" />
+            </video>
+          </linea-video>
+          <script>
+            // The film comes in Paper and Obsidian cuts; play the one that matches the visitor's color scheme.
+            (() => {
+              const video = document.querySelector(".film video");
+              const source = video.querySelector("source");
+              const scheme = window.matchMedia("(prefers-color-scheme: dark)");
+              const pick = (dark) => {
+                const src = dark ? "media/vb-board-intro-dark.mp4?v=2" : "media/vb-board-intro.mp4?v=3";
+                if (source.getAttribute("src") === src) return;
+                video.poster = dark ? "media/poster-dark.png?v=2" : "media/poster.png?v=2";
+                source.setAttribute("src", src);
+                video.load();
+              };
+              pick(scheme.matches);
+              scheme.addEventListener("change", (e) => video.paused && video.currentTime === 0 && pick(e.matches));
+            })();
+          </script>
+        </div>
+      </section>
+
       <section id="look">
         <div class="look-head">
           <div class="narrow">
             <div class="label">Look &amp; feel</div>
             <h2>Quiet by design.</h2>
             <p class="sub">
-              Thin lines, plain type, and color only where it means something: claimed, blocked, or done. The board is
-              easy to keep open all day.
+              Thin lines, plain type, and state you read by shape. Color shows up only where it means something: a
+              blocked task, or a lease that is yours. The board is easy to keep open all day.
             </p>
           </div>
           <div class="seg" role="group" aria-label="Theme">
@@ -1178,35 +1311,60 @@
         </div>
       </section>
 
-      <section id="film">
-        <div class="narrow">
-          <div class="label">Film</div>
-          <h2>See it in motion.</h2>
-          <p class="sub">A short tour, made from real captures. Nothing in it is a mockup.</p>
-        </div>
-        <div class="film">
-          <linea-video title="the vb-board tour" play-label="Play the tour" duration="60.6">
-            <video controls playsinline preload="metadata" poster="media/poster.png?v=2">
-              <source src="media/vb-board-intro.mp4?v=3" type="video/mp4" />
-            </video>
-          </linea-video>
-          <script>
-            // The film comes in Paper and Obsidian cuts; play the one that matches the visitor's color scheme.
-            (() => {
-              const video = document.querySelector(".film video");
-              const source = video.querySelector("source");
-              const scheme = window.matchMedia("(prefers-color-scheme: dark)");
-              const pick = (dark) => {
-                const src = dark ? "media/vb-board-intro-dark.mp4?v=2" : "media/vb-board-intro.mp4?v=3";
-                if (source.getAttribute("src") === src) return;
-                video.poster = dark ? "media/poster-dark.png?v=2" : "media/poster.png?v=2";
-                source.setAttribute("src", src);
-                video.load();
-              };
-              pick(scheme.matches);
-              scheme.addEventListener("change", (e) => video.paused && video.currentTime === 0 && pick(e.matches));
-            })();
-          </script>
+      <section id="faq">
+        <div class="faq">
+          <div class="faq-head">
+            <div class="label">FAQ</div>
+            <h2>Good questions.</h2>
+            <p class="sub">What vb-board does, what it leaves to you, and where your tokens go.</p>
+          </div>
+          <div class="faq-list">
+            <details open>
+              <summary>Does it run my agents for me?</summary>
+              <p>
+                No. vb-board doesn't start or schedule agents. It gives the ones you already run a shared board to claim
+                work from, so they don't step on each other. To start and run agents across your machines, try
+                <a href="https://openscout.app" target="_blank" rel="noreferrer">Scout</a>.
+              </p>
+            </details>
+            <details>
+              <summary>Do I need a Vercel account?</summary>
+              <p>
+                Not for a local board. Run <code>vb serve</code> and the plugin finds it at <code>127.0.0.1:4100</code>.
+                If you already use a board, point vb-board at a URL with <code>BOARD_URL</code>, or at your Vercel team's
+                board with <code>VERCEL_TEAM</code>.
+              </p>
+            </details>
+            <details>
+              <summary>What happens when two agents grab the same task?</summary>
+              <p>
+                The board settles it. One agent gets the lease. The other gets <code>claim_lost</code> back, with the
+                current holder, and never a silent overwrite. vb-board saves each lease locally, so an agent that
+                restarts can still renew or finish its task.
+              </p>
+            </details>
+            <details>
+              <summary>Which ADEs does it work in?</summary>
+              <p>
+                Any host that supports MCP Apps, including ChatGPT, Claude, Claude Code, Antigravity and Grok Build. The
+                board renders inline in the thread, or docked in a side pane where the host allows it.
+              </p>
+            </details>
+            <details>
+              <summary>Does the model see my tokens?</summary>
+              <p>
+                No. Claim tokens stay in a local, owner-only file and never appear in a tool result or in the view. Board
+                credentials live in the environment the server starts with.
+              </p>
+            </details>
+            <details>
+              <summary>Is this made by Vercel?</summary>
+              <p>
+                No. It's an independent open-source project, MIT-licensed, built on the public
+                <code>@vercel/board</code> SDK.
+              </p>
+            </details>
+          </div>
         </div>
       </section>
 
