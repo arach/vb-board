@@ -212,7 +212,7 @@
         filter: drop-shadow(0 0.05em 0.035em rgba(27, 27, 25, 0.32)) drop-shadow(0 0.16em 0.14em rgba(27, 27, 25, 0.2));
       }
 
-      /* Line two keeps together when it fits; the coins never leave "ADE" */
+      /* Line two keeps together when it fits; the coins never leave the last word */
       .h1-line {
         display: inline-block;
       }
@@ -221,35 +221,37 @@
         white-space: nowrap;
       }
 
-      /* ADE marks as a row of slightly overlapping coins, inline at the end of the headline */
+      /* ADE marks as a row of slightly overlapping coins, sitting on the headline's baseline like letters */
       .coins {
         display: inline-flex;
-        vertical-align: -0.08em;
-        margin-left: 0.2em;
+        vertical-align: baseline;
+        margin-left: 0.24em;
       }
 
       .coin {
-        width: 0.84em;
-        height: 0.84em;
+        width: 0.74em;
+        height: 0.74em;
         border-radius: 50%;
         background: #ffffff;
         border: 1px solid rgba(27, 27, 25, 0.1);
         box-shadow: 0 1px 2px rgba(27, 27, 25, 0.06), 0 6px 14px -6px rgba(27, 27, 25, 0.22);
-        display: grid;
-        place-items: center;
+        position: relative;
       }
 
       .coin + .coin {
         margin-left: -0.24em;
       }
 
+      /* Logos are positioned out of flow so each coin's baseline is its bottom edge */
       .coin img {
+        position: absolute;
+        inset: 23%;
         width: 54%;
         height: 54%;
-        display: block;
       }
 
       .coin img.square {
+        inset: 21%;
         width: 58%;
         height: 58%;
         border-radius: 22%;
@@ -945,8 +947,8 @@
     <main class="wrap">
       <section class="hero">
         <h1>
-          Your<span class="vercel-mark" role="img" aria-label="Vercel"><svg viewBox="0 0 115 100" aria-hidden="true"><path d="M57.5 0 115 100H0z" fill="currentColor" /></svg></span>Board,
-          <span class="h1-line"><em>inside your favorite</em> <span class="h1-keep"><em>ADE</em><span class="coins">
+          Your<span class="vercel-mark" role="img" aria-label="Vercel"><svg viewBox="0 0 115 100" aria-hidden="true"><path d="M57.5 0 115 100H0z" fill="currentColor" /></svg></span>board,
+          <span class="h1-line"><em>right where your agents</em> <span class="h1-keep"><em>work</em><span class="coins">
             <span class="coin"><img src="logos/chatgpt.svg" alt="ChatGPT" /></span>
             <span class="coin"><img src="logos/claude.svg" alt="Claude" /></span>
             <span class="coin"><img src="logos/antigravity.svg" alt="Antigravity" /></span>
