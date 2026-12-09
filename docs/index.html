@@ -2,6 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>vb-board — your board, inside the ADE you already use</title>
     <meta
@@ -37,6 +38,49 @@
         --sans: "Geist", system-ui, -apple-system, sans-serif;
         --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
         --shadow: 0 1px 2px rgba(27, 27, 25, 0.04), 0 12px 32px -12px rgba(27, 27, 25, 0.12);
+      }
+
+      /* Dark mode: follows the visitor's system setting. The film and poster stay light, framed like a lit window. */
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --paper: #141413;
+          --sheet: #1c1c1a;
+          --well: #232321;
+          --ink: #ecebe6;
+          --ink-2: #a9a79f;
+          --ink-3: #75736c;
+          --line: rgba(236, 235, 230, 0.08);
+          --line-2: rgba(236, 235, 230, 0.15);
+          --live: #4caf7d;
+          --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px -12px rgba(0, 0, 0, 0.55);
+        }
+
+        header {
+          background: rgba(20, 20, 19, 0.86) !important;
+        }
+
+        .btn-primary:hover {
+          background: #d4d3cd !important;
+        }
+
+        .btn-quiet:hover {
+          border-color: rgba(236, 235, 230, 0.3) !important;
+        }
+
+        .stage {
+          background: linear-gradient(180deg, var(--well) 0%, rgba(35, 35, 33, 0) 100%) !important;
+        }
+
+        .host {
+          box-shadow:
+            0 0 0 1px var(--line-2),
+            0 24px 48px -16px rgba(0, 0, 0, 0.55),
+            0 60px 120px -40px rgba(0, 0, 0, 0.6) !important;
+        }
+
+        .lights i {
+          background: rgba(236, 235, 230, 0.12) !important;
+        }
       }
 
       * {
@@ -695,6 +739,7 @@
         box-shadow: var(--shadow);
         font: 500 14px/1 var(--sans);
         letter-spacing: 0;
+        color: #1b1b19;
       }
 
       .film .lv-overlay:hover .lv-overlay-badge,
@@ -704,7 +749,8 @@
       }
 
       .film .lv-overlay-icon {
-        background: var(--ink);
+        background: #1b1b19;
+        color: #ffffff;
       }
 
       .film .lv-scrubber {
@@ -833,13 +879,16 @@
               <div class="say-user">Show #work on the board</div>
               <div class="say-tool"><span class="dot"></span>show_board_inline · MCP App</div>
               <div id="live-board">
-                <img
+                <picture>
+                  <source srcset="screens/inline-dark-overview.png" media="(prefers-color-scheme: dark)" />
+                  <img
                   class="fallback"
                   src="screens/inline-light-overview.png"
                   alt="The vb-board inline card: tasks in flight, a stage rail, and recent activity for the #work channel"
                   width="1280"
                   height="778"
                 />
+                </picture>
               </div>
               <div class="say-agent">Four tasks are in flight on #work. One is blocked, waiting on input from you.</div>
             </div>
@@ -1029,6 +1078,23 @@
               <source src="media/vb-board-intro.mp4?v=2" type="video/mp4" />
             </video>
           </linea-video>
+          <script>
+            // The film comes in Paper and Obsidian cuts; play the one that matches the visitor's color scheme.
+            (() => {
+              const video = document.querySelector(".film video");
+              const source = video.querySelector("source");
+              const scheme = window.matchMedia("(prefers-color-scheme: dark)");
+              const pick = (dark) => {
+                const src = dark ? "media/vb-board-intro-dark.mp4?v=1" : "media/vb-board-intro.mp4?v=2";
+                if (source.getAttribute("src") === src) return;
+                video.poster = dark ? "media/poster-dark.png" : "media/poster.png";
+                source.setAttribute("src", src);
+                video.load();
+              };
+              pick(scheme.matches);
+              scheme.addEventListener("change", (e) => video.paused && video.currentTime === 0 && pick(e.matches));
+            })();
+          </script>
         </div>
       </section>
 
@@ -1066,7 +1132,7 @@
         await new Promise((ok) => ((css.onload = ok), (css.onerror = ok), document.head.append(css)));
         el.innerHTML = "";
         const view = mountBoardView(el, {
-          theme: "light",
+          theme: "auto",
           mode: "inline",
           title: "Vercel Board",
           onAction: async (a) => {
@@ -1086,13 +1152,19 @@
       }
     </script>
     <script>
+      const showGallery = (theme) => {
+        document.querySelectorAll(".seg button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.theme === theme)));
+        document.querySelectorAll("img[data-light]").forEach((img) => (img.src = img.dataset[theme]));
+      };
       document.querySelectorAll(".seg button").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const theme = btn.dataset.theme;
-          document.querySelectorAll(".seg button").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
-          document.querySelectorAll("img[data-light]").forEach((img) => (img.src = img.dataset[theme]));
-        });
+        btn.addEventListener("click", () => showGallery(btn.dataset.theme));
       });
+      // The gallery starts on the theme that matches the page, and follows the system until the visitor picks one.
+      const darkScheme = window.matchMedia("(prefers-color-scheme: dark)");
+      let pickedTheme = false;
+      document.querySelector(".seg").addEventListener("click", () => (pickedTheme = true));
+      if (darkScheme.matches) showGallery("dark");
+      darkScheme.addEventListener("change", (e) => !pickedTheme && showGallery(e.matches ? "dark" : "light"));
 
       document.querySelectorAll(".copy").forEach((btn) => {
         btn.addEventListener("click", async () => {
