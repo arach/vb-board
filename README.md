@@ -1,6 +1,6 @@
 # vb-board (`vb-mcp-app`)
 
-**[Live showcase & intro film → arach.github.io/vb-board](https://arach.github.io/vb-board/)**
+**[Live showcase & intro film → board.arach.dev](https://board.arach.dev/)**
 
 A quiet, generative UI viewer and restart-safe task lease plugin for any [`@vercel/board`](https://www.npmjs.com/package/@vercel/board). It
 comes in three forms:
