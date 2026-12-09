@@ -242,6 +242,16 @@
         margin-left: -0.24em;
       }
 
+      .hosts li img {
+        width: 15px;
+        height: 15px;
+        margin-left: -3px;
+      }
+
+      .hosts li img.square {
+        border-radius: 4px;
+      }
+
       /* Logos are positioned out of flow so each coin's baseline is its bottom edge */
       .coin img {
         position: absolute;
@@ -264,6 +274,10 @@
 
         .vercel-mark svg {
           filter: drop-shadow(0 0.05em 0.035em rgba(0, 0, 0, 0.6)) drop-shadow(0 0.16em 0.14em rgba(0, 0, 0, 0.5));
+        }
+
+        .hosts li img.mono {
+          filter: invert(1);
         }
 
         .coin {
@@ -454,6 +468,9 @@
       }
 
       .hosts li {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
         padding: 6px 13px;
         border: 1px solid var(--line-2);
         border-radius: 999px;
@@ -972,7 +989,7 @@
             </div>
             <div class="host-body">
               <div class="say-user">Show #work on the board</div>
-              <div class="say-tool"><span class="dot"></span>show_board_inline · MCP App</div>
+              <div class="say-tool">show_board_inline · MCP App</div>
               <div id="live-board">
                 <picture>
                   <source srcset="screens/inline-dark-overview.png" media="(prefers-color-scheme: dark)" />
@@ -994,11 +1011,11 @@
         <div class="hosts">
           Renders inline in any ADE that supports MCP Apps
           <ul>
-            <li>ChatGPT</li>
-            <li>Claude</li>
-            <li>Claude Code</li>
-            <li>Antigravity</li>
-            <li>Grok Build</li>
+            <li><img class="mono" src="logos/chatgpt.svg" alt="" />ChatGPT</li>
+            <li><img src="logos/claude.svg" alt="" />Claude</li>
+            <li><img src="logos/claude.svg" alt="" />Claude Code</li>
+            <li><img src="logos/antigravity.svg" alt="" />Antigravity</li>
+            <li><img class="square" src="logos/grok.svg" alt="" />Grok Build</li>
             <li class="more">any MCP Apps host</li>
           </ul>
         </div>
@@ -1204,7 +1221,7 @@
       const el = document.getElementById("live-board");
       try {
         const [{ mountBoardView }, snap] = await Promise.all([
-          import("./demo/board-viewer.mjs"),
+          import("./demo/board-viewer.mjs?v=4"),
           fetch("demo/views.json").then((r) => r.json()),
         ]);
         // Rebase the capture's timestamps to now, so ages read "now" and leases count down live.
@@ -1223,7 +1240,7 @@
         let at = { channel: "work", lens: "overview" };
         const css = document.createElement("link");
         css.rel = "stylesheet";
-        css.href = "demo/board-viewer.css";
+        css.href = "demo/board-viewer.css?v=4";
         await new Promise((ok) => ((css.onload = ok), (css.onerror = ok), document.head.append(css)));
         el.innerHTML = "";
         const view = mountBoardView(el, {

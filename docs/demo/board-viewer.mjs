@@ -556,7 +556,7 @@ function mountBoardView(el, options = {}) {
     const s = st.status;
     const [tone, label] = s.state === "error" ? ["bad", s.text || "Offline"] : s.state === "syncing" || s.state === "connecting" ? ["muted", s.text || (s.state === "syncing" ? "Syncing" : "Connecting")] : ["ok", s.text || "Live"];
     const lastAt = (v?.threads || []).reduce((a, t) => String(t.lastAt || "") > String(a) ? t.lastAt : a, "");
-    return `<span class="vb-ctx">${MARK}${v ? boardSwitch(v) + navSep + channelSwitch(v) : `<b>${esc(opts.title)}</b>`}</span><span class="vb-spacer"></span><span class="vb-pulse vb-dotlabel" data-tone="${tone}" title="${esc(label)}${lastAt ? ` \xB7 last activity ${esc(ago(lastAt))}` : ""}"><i class="vb-dot"></i>${lastAt && tone === "ok" ? esc(ago(lastAt)) : esc(label)}</span>` + (opts.onAction ? `<button class="vb-ghost vb-icon" data-act="refresh" aria-busy="${st.busy}" title="Refresh" aria-label="Refresh">${icon("refresh")}</button><button class="vb-ghost vb-btn" data-act="open-board" title="Open the board in a larger view">${icon("open")}<span>Open board</span></button>` : "");
+    return `<span class="vb-ctx">${MARK}${v ? boardSwitch(v) + navSep + channelSwitch(v) : `<b>${esc(opts.title)}</b>`}</span><span class="vb-spacer"></span><span class="vb-pulse" data-tone="${tone}" title="${esc(label)}${lastAt ? ` \xB7 last activity ${esc(ago(lastAt))}` : ""}">${lastAt && tone === "ok" ? `Updated ${esc(ago(lastAt))}` : esc(label)}</span>` + (opts.onAction ? `<button class="vb-ghost vb-icon" data-act="refresh" aria-busy="${st.busy}" title="Refresh" aria-label="Refresh">${icon("refresh")}</button><button class="vb-ghost vb-btn" data-act="open-board" title="Open the board in a larger view">${icon("open")}<span>Open board</span></button>` : "");
   }
   function renderRail() {
     const r = $("rail");
@@ -567,22 +567,23 @@ function mountBoardView(el, options = {}) {
   function stageRail(list) {
     const n = stageCounts(list);
     return STAGES.map(
-      ([id, label, , tone], i) => (i ? `<span class="vb-stage-line" aria-hidden="true"></span>` : "") + `<button class="vb-stage" data-act="stage" data-stage="${id}" aria-pressed="${st.stage === id}" data-empty="${!n[id]}" title="${n[id] ? `Show ${label.toLowerCase()} tasks` : `No ${label.toLowerCase()} tasks`}"><span class="vb-dotlabel" data-tone="${n[id] ? tone : "muted"}"><i class="vb-dot"></i></span>${label}<i>${n[id]}</i></button>`
+      ([id, label, , tone]) => `<button class="vb-stage" data-act="stage" data-stage="${id}" aria-pressed="${st.stage === id}" data-empty="${!n[id]}" title="${n[id] ? `Show ${label.toLowerCase()} tasks` : `No ${label.toLowerCase()} tasks`}" aria-label="${label} ${n[id]}"><span class="vb-dotlabel" data-tone="${tone}"><i class="vb-dot"></i></span><span class="vb-stage-label">${label}</span><i>${n[id]}</i></button>`
     ).join("");
   }
   function lineRow(t) {
     const k = t.task;
     const tone = OPEN_TASK_STATES.has(k.state) ? TASK_TONE[k.state] : "ok";
     const open = st.open.has(t.id);
-    const actor = k.claim?.actor || k.for || k.owner || "";
-    const why = k.blocked ? esc((k.blocked.kind || "").replace(/_/g, " ") || "blocked") : k.needs?.length && k.state === "waiting" ? `needs ${k.needs.map((x) => `#${esc(shortId(x))}`).join(" ")}` : "";
-    const lease = k.state === "claimed" && k.claim ? leaseMeta(k, t.id, { compact: true }) : "";
-    const meta = lease || `<span class="vb-line-state">${[esc(TASK_LABEL[k.state] || k.state), actor ? who(actor, k.for && !k.claim ? "for " : "") : esc(t.author?.name || ""), why].filter(Boolean).join('<span class="vb-sep"> \xB7 </span>')}</span>`;
+    const l = leaseOf(k, t.id);
+    const actor = k.claim?.actor || k.for || k.owner || t.author?.name || "";
+    const whoCell = l?.mine ? `<span title="Your lease">you</span>` : who(actor, k.for && !k.claim ? "for " : "");
+    const kind = (k.blocked?.kind || "").replace(/_/g, " ");
+    const stand = l ? `<span class="vb-lease"${l.mine ? ` data-mine="true"` : ""} title="${esc(`${l.mine ? "Your lease" : `Held by ${k.claim.actor}`} \xB7 epoch ${l.epoch}${l.held && !l.mine ? ` \xB7 your epoch ${l.held.epoch} lapsed` : ""}`)}"><span data-until="${esc(k.claim.until)}" data-fmt="clock">${esc(leaseLeft(k.claim.until, Date.now(), "clock"))}</span><span class="vb-faint"> left</span></span>` : k.state === "blocked" ? `Blocked${kind ? ` <span class="vb-faint">on ${esc(kind)}</span>` : ""}` : k.state === "waiting" && k.needs?.length ? `Needs ${k.needs.map((x) => `<span class="vb-mono">#${esc(shortId(x))}</span>`).join(" ")}` : esc(TASK_LABEL[k.state] || k.state);
     const PRIMARY = /* @__PURE__ */ new Set(["claim", "renew", "complete", "unblock", "reopen"]);
     const acts = canTask() && k.source !== "block" && !open ? taskActions(t).filter((b) => PRIMARY.has(b.match(/data-op="(\w+)"/)?.[1])) : [];
     const form = st.taskForm?.id === t.id ? taskForm(t) : "";
     const note = k.blocked?.reason || k.result || "";
-    return `<div class="vb-line" role="button" tabindex="0" data-act="select" data-thread="${esc(t.id)}" data-state="${esc(k.state)}" data-selected="${st.selected === t.id}" aria-expanded="${open}"${note ? ` title="${esc(note)}"` : ""}><span class="vb-line-dot"${tone ? ` data-tone="${tone}"` : ""}><i class="vb-dot"></i></span>` + idTok(t.id, "vb-line-id") + `<span class="vb-line-title">${esc(titleOf(t))}</span><span class="vb-line-meta">${meta}</span>` + (acts.length ? `<span class="vb-taskbar vb-line-acts" data-task="${esc(t.id)}">${acts.join('<span class="vb-sep">\xB7</span>')}</span>` : "") + (form ? `<div class="vb-line-form">${form}</div>` : "") + (open ? `<div class="vb-row-open">${thread(t, { full: true })}</div>` : "") + `</div>`;
+    return `<div class="vb-line" role="button" tabindex="0" data-act="select" data-thread="${esc(t.id)}" data-state="${esc(k.state)}" data-selected="${st.selected === t.id}" aria-expanded="${open}"${note ? ` title="${esc(note)}"` : ""}><span class="vb-line-dot"${tone ? ` data-tone="${tone}"` : ""} title="${esc(TASK_LABEL[k.state] || k.state)}"><i class="vb-dot"></i></span>` + idTok(t.id, "vb-line-id") + `<span class="vb-line-title">${esc(titleOf(t))}</span><span class="vb-line-who">${whoCell}</span><span class="vb-line-stand">${stand}</span><span class="vb-taskbar vb-line-acts" data-task="${esc(t.id)}">${acts.join('<span class="vb-sep">\xB7</span>')}</span>` + (form ? `<div class="vb-line-form">${form}</div>` : "") + (open ? `<div class="vb-row-open">${thread(t, { full: true })}</div>` : "") + `</div>`;
   }
   const lineLabel = (label, n, meta = "") => `<div class="vb-linehead"><span class="vb-eyebrow">${label}</span>${n !== "" ? `<span class="vb-count">${n}</span>` : ""}<span class="vb-spacer"></span>${meta}</div>`;
   const byUrgency = (a, b) => ["claimed", "blocked", "ready", "waiting"].indexOf(a.task.state) - ["claimed", "blocked", "ready", "waiting"].indexOf(b.task.state);
