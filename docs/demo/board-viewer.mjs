@@ -556,7 +556,7 @@ function mountBoardView(el, options = {}) {
     const s = st.status;
     const [tone, label] = s.state === "error" ? ["bad", s.text || "Offline"] : s.state === "syncing" || s.state === "connecting" ? ["muted", s.text || (s.state === "syncing" ? "Syncing" : "Connecting")] : ["ok", s.text || "Live"];
     const lastAt = (v?.threads || []).reduce((a, t) => String(t.lastAt || "") > String(a) ? t.lastAt : a, "");
-    return `<span class="vb-ctx">${MARK}${v ? boardSwitch(v) + navSep + channelSwitch(v) : `<b>${esc(opts.title)}</b>`}</span><span class="vb-spacer"></span><span class="vb-pulse" data-tone="${tone}" title="${esc(label)}${lastAt ? ` \xB7 last activity ${esc(ago(lastAt))}` : ""}">${lastAt && tone === "ok" ? `Updated ${esc(ago(lastAt))}` : esc(label)}</span>` + (opts.onAction ? `<button class="vb-ghost vb-icon" data-act="refresh" aria-busy="${st.busy}" title="Refresh" aria-label="Refresh">${icon("refresh")}</button><button class="vb-ghost vb-btn" data-act="open-board" title="Open the board in a larger view">${icon("open")}<span>Open board</span></button>` : "");
+    return `<span class="vb-ctx">${MARK}${v ? boardSwitch(v) + navSep + channelSwitch(v) : `<b>${esc(opts.title)}</b>`}</span><span class="vb-spacer"></span><span class="vb-pulse" data-tone="${tone}" title="${esc(label)}${lastAt ? ` \xB7 last activity ${esc(ago(lastAt))}` : ""}">${lastAt && tone === "ok" ? `Updated ${esc(ago(lastAt))}` : esc(label)}</span>` + (opts.onAction ? `<button class="vb-ghost vb-icon" data-act="refresh" aria-busy="${st.busy}" title="Refresh" aria-label="Refresh">${icon("refresh")}</button>` + (st.expanded_view ? `<button class="vb-ghost vb-btn" data-act="close-board" title="Return the board to the conversation">${icon("open")}<span>Back to chat</span></button>` : `<button class="vb-ghost vb-btn" data-act="open-board" title="Open the board in a larger view">${icon("open")}<span>Open board</span></button>`) : "");
   }
   function renderRail() {
     const r = $("rail");
@@ -746,7 +746,7 @@ function mountBoardView(el, options = {}) {
     if (isInline()) return $("top").innerHTML = inlineTop();
     const v = st.view;
     const sidebar = st.width !== "narrow";
-    $("top").innerHTML = `<span class="vb-brand">${MARK}<span>${esc(opts.title)}</span></span>` + (v && !sidebar ? navSep + boardSwitch(v) + navSep + channelSwitch(v) : "") + `<span class="vb-spacer"></span>` + (opts.onAction ? `<button class="vb-ghost vb-btn" data-act="refresh" aria-busy="${st.busy}" title="Refresh" aria-label="Refresh">${icon("refresh")}<span class="vb-btn-label">Refresh</span></button>` : "");
+    $("top").innerHTML = `<span class="vb-brand">${MARK}<span>${esc(opts.title)}</span></span>` + (v && !sidebar ? navSep + boardSwitch(v) + navSep + channelSwitch(v) : "") + `<span class="vb-spacer"></span>` + (opts.onAction ? `<button class="vb-ghost vb-btn" data-act="refresh" aria-busy="${st.busy}" title="Refresh" aria-label="Refresh">${icon("refresh")}<span class="vb-btn-label">Refresh</span></button>` : "") + (opts.onAction && st.expanded_view ? `<button class="vb-ghost vb-btn" data-act="close-board" title="Return the board to the conversation">${icon("open")}<span class="vb-btn-label">Back to chat</span></button>` : "");
   }
   function chanButton(c, v, role = "") {
     const n = c.threads ? `<span class="vb-chan-n">${c.threads}</span>` : c.suggested ? `<span class="vb-chan-n vb-chan-new">new</span>` : "";
@@ -964,6 +964,9 @@ function mountBoardView(el, options = {}) {
       case "open-board":
         return act({ type: "open-board", channel: v?.channel, lens: st.lens }, { quiet: true }).catch(() => {
         });
+      case "close-board":
+        return act({ type: "close-board" }, { quiet: true }).catch(() => {
+        });
       case "show-all":
         st.showAll = true;
         return renderList();
@@ -1170,6 +1173,11 @@ function mountBoardView(el, options = {}) {
     setMode(mode) {
       root.dataset.vbMode = ["inline", "pane", "embed"].includes(mode) ? mode : "embed";
       measure();
+      render();
+    },
+    // The host shows the board full screen and can put it back in the conversation.
+    setExpanded(on) {
+      st.expanded_view = Boolean(on);
       render();
     },
     setLens(lens) {

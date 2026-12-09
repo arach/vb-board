@@ -22,6 +22,7 @@
  *          { type: "post", channel, text } · { type: "reply", messageId, text } · { type: "react", messageId, emoji, remove }
  *          { type: "open-link", url } · { type: "lens", lens } (local; no fetch needed)
  *          { type: "open-board", channel, lens } (inline card's "Open board": the host decides what larger view to show)
+ *          { type: "close-board" } ("Back to chat", shown after view.setExpanded(true))
  *          { type: "task", op: "claim"|"renew"|"block"|"unblock"|"complete"|"release"|"fail"|"reopen", taskId, reason?, kind?, result? }
  *          { type: "task-create", channel, title, body?, needs? }
  * Task actions render only when the view says the server has task tools (view.taskTools). Settling
@@ -532,7 +533,9 @@ export function mountBoardView(el, options = {}) {
       `<span class="vb-pulse" data-tone="${tone}" title="${esc(label)}${lastAt ? ` · last activity ${esc(ago(lastAt))}` : ""}">${lastAt && tone === "ok" ? `Updated ${esc(ago(lastAt))}` : esc(label)}</span>` +
       (opts.onAction
         ? `<button class="vb-ghost vb-icon" data-act="refresh" aria-busy="${st.busy}" title="Refresh" aria-label="Refresh">${icon("refresh")}</button>` +
-          `<button class="vb-ghost vb-btn" data-act="open-board" title="Open the board in a larger view">${icon("open")}<span>Open board</span></button>`
+          (st.expanded_view
+            ? `<button class="vb-ghost vb-btn" data-act="close-board" title="Return the board to the conversation">${icon("open")}<span>Back to chat</span></button>`
+            : `<button class="vb-ghost vb-btn" data-act="open-board" title="Open the board in a larger view">${icon("open")}<span>Open board</span></button>`)
         : "")
     );
   }
@@ -824,7 +827,8 @@ export function mountBoardView(el, options = {}) {
       `<span class="vb-brand">${MARK}<span>${esc(opts.title)}</span></span>` +
       (v && !sidebar ? navSep + boardSwitch(v) + navSep + channelSwitch(v) : "") +
       `<span class="vb-spacer"></span>` +
-      (opts.onAction ? `<button class="vb-ghost vb-btn" data-act="refresh" aria-busy="${st.busy}" title="Refresh" aria-label="Refresh">${icon("refresh")}<span class="vb-btn-label">Refresh</span></button>` : "");
+      (opts.onAction ? `<button class="vb-ghost vb-btn" data-act="refresh" aria-busy="${st.busy}" title="Refresh" aria-label="Refresh">${icon("refresh")}<span class="vb-btn-label">Refresh</span></button>` : "") +
+      (opts.onAction && st.expanded_view ? `<button class="vb-ghost vb-btn" data-act="close-board" title="Return the board to the conversation">${icon("open")}<span class="vb-btn-label">Back to chat</span></button>` : "");
   }
 
   /** One channel row. Conventional channels carry their purpose as a tooltip; ones the board lacks say "new". */
@@ -1078,6 +1082,8 @@ export function mountBoardView(el, options = {}) {
         return render();
       case "open-board":
         return act({ type: "open-board", channel: v?.channel, lens: st.lens }, { quiet: true }).catch(() => {});
+      case "close-board":
+        return act({ type: "close-board" }, { quiet: true }).catch(() => {});
       case "show-all":
         st.showAll = true;
         return renderList();
@@ -1289,6 +1295,11 @@ export function mountBoardView(el, options = {}) {
     setMode(mode) {
       root.dataset.vbMode = ["inline", "pane", "embed"].includes(mode) ? mode : "embed";
       measure();
+      render();
+    },
+    // The host shows the board full screen and can put it back in the conversation.
+    setExpanded(on) {
+      st.expanded_view = Boolean(on);
       render();
     },
     setLens(lens) {
