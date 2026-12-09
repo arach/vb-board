@@ -113,8 +113,16 @@ first (no `node_modules` needed at runtime):
 cd vb-board && bun install && bun run package    # → plugin-dist/vb-board/server.mjs + board-view.html
 ```
 
-**Codex CLI, one command.** Run it from the repo root so `$PWD` expands to absolute paths. This uses the
-in-memory demo board; swap the `--env` lines for a real board (table below).
+**Codex app and CLI: install the plugin.** From the repo root, after `bun run package`. The plugin
+brings the server, the card, the `/board` skill, an icon and suggested prompts:
+
+```bash
+codex plugin marketplace add "$PWD"
+codex plugin add vb-board@vb-board
+```
+
+**Or register only the server**, with no skill or icon. Run it from the repo root so `$PWD` expands to
+absolute paths. This uses the in-memory demo board; swap the `--env` lines for a real board (table below).
 
 ```bash
 codex mcp add vb-board \

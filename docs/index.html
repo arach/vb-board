@@ -1280,8 +1280,8 @@
                       <button class="copy" type="button" data-copy='claude mcp add vb-board --scope user -e VB_APP_HTML="$PWD/plugin-dist/vb-board/board-view.html" -- node "$PWD/plugin-dist/vb-board/server.mjs"'>Copy</button>
                     </div>
                     <div class="cmd" data-ipane="codex" hidden>
-                      <pre><span class="p">$ </span>codex mcp add vb-board --env VB_APP_HTML="$PWD/plugin-dist/vb-board/board-view.html" -- node "$PWD/plugin-dist/vb-board/server.mjs"</pre>
-                      <button class="copy" type="button" data-copy='codex mcp add vb-board --env VB_APP_HTML="$PWD/plugin-dist/vb-board/board-view.html" -- node "$PWD/plugin-dist/vb-board/server.mjs"'>Copy</button>
+                      <pre><span class="p">$ </span>codex plugin marketplace add "$PWD" &amp;&amp; codex plugin add vb-board@vb-board</pre>
+                      <button class="copy" type="button" data-copy='codex plugin marketplace add "$PWD" && codex plugin add vb-board@vb-board'>Copy</button>
                     </div>
                     <p class="hint">Another ADE? Add it as a stdio MCP server that runs <code>node plugin-dist/vb-board/server.mjs</code>.</p>
                   </div>

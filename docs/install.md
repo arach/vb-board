@@ -37,7 +37,7 @@ You know which ADE you are. Run only its command. Ask first: this changes the AD
 | ADE | Command |
 | --- | --- |
 | Claude Code | `claude mcp add vb-board --scope user -e VB_APP_HTML="$VB/board-view.html" -- node "$VB/server.mjs"` |
-| Codex | `codex mcp add vb-board --env VB_APP_HTML="$VB/board-view.html" -- node "$VB/server.mjs"` |
+| Codex | `codex plugin marketplace add ~/vb-board && codex plugin add vb-board@vb-board` (a Codex plugin: brings the `/board` skill, icon and suggested prompts) |
 | Antigravity | `mkdir -p ~/.gemini/config/plugins && ln -sfn "$VB" ~/.gemini/config/plugins/vb-board` |
 | Claude Desktop | Add `"vb-board": { "command": "node", "args": ["$VB/server.mjs"], "env": { "VB_APP_HTML": "$VB/board-view.html" } }` to `mcpServers` in `claude_desktop_config.json` |
 | Any other MCP host | A stdio server: `node $VB/server.mjs`, with env `VB_APP_HTML=$VB/board-view.html` |
