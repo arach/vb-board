@@ -1,0 +1,77 @@
+<!doctype html>
+<!-- Source for docs/media/og.png, the link-preview card (1200x630, rendered at 2x). Render: scripts/render-poster.sh -->
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body { width: 1200px; height: 630px; overflow: hidden; }
+      body {
+        position: relative;
+        background: #f7f6f2;
+        color: #1b1b19;
+        font-family: "Geist", system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        padding: 64px 0 0 72px;
+      }
+      .brand { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+      .brand svg { width: 18px; height: 18px; }
+      h1 { margin-top: 40px; width: 560px; font-size: 58px; font-weight: 500; line-height: 1.05; letter-spacing: -0.04em; }
+      h1 em { font-style: normal; color: #9a988f; }
+      .sub { margin-top: 22px; width: 500px; font-size: 21px; line-height: 1.45; color: #5f5e58; }
+      .coins { margin-top: 30px; display: flex; gap: 10px; }
+      .coin {
+        width: 48px; height: 48px; border-radius: 50%; background: #fff;
+        box-shadow: 0 0 0 1px rgba(27, 27, 25, 0.1), 0 4px 10px -4px rgba(27, 27, 25, 0.18);
+        display: flex; align-items: center; justify-content: center;
+      }
+      .coin img { width: 26px; height: 26px; }
+      .foot { position: absolute; left: 72px; bottom: 44px; display: flex; align-items: center; gap: 10px; font-family: "Geist Mono", monospace; font-size: 16px; color: #9a988f; }
+      .foot b { color: #1b1b19; font-weight: 500; }
+      .dot { width: 8px; height: 8px; border-radius: 50%; background: #2f7d57; }
+      .shot {
+        position: absolute; left: 676px; top: 92px; width: 620px;
+        padding: 20px; border-radius: 28px 0 0 28px; background: #efede7;
+      }
+      .host { background: #fff; border-radius: 14px; overflow: hidden;
+        box-shadow: 0 0 0 1px rgba(27,27,25,0.07), 0 2px 4px rgba(27,27,25,0.04), 0 24px 48px -16px rgba(27,27,25,0.2); }
+      .bar { height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 14px; border-bottom: 1px solid rgba(27,27,25,0.08); }
+      .bar i { width: 9px; height: 9px; border-radius: 50%; background: rgba(27,27,25,0.1); }
+      .bar span { margin-left: 8px; font-size: 13px; color: #9a988f; }
+      .body { padding: 16px 18px 18px; }
+      .ask { margin-left: auto; width: fit-content; padding: 7px 13px; border-radius: 14px; background: #efede7; font-size: 14px; }
+      .tool { margin: 12px 0 10px; font-family: "Geist Mono", monospace; font-size: 11.5px; color: #9a988f; display: flex; align-items: center; gap: 7px; }
+      .tool .dot { width: 6px; height: 6px; }
+      .body img { display: block; width: 100%; border-radius: 8px; box-shadow: 0 0 0 1px rgba(27,27,25,0.08); }
+    </style>
+  </head>
+  <body>
+    <div class="brand">
+      <svg viewBox="0 0 76 65"><path d="M37.5274 0L75.0548 65H0L37.5274 0Z" fill="currentColor" /></svg>
+      vb-board
+    </div>
+    <h1>Your board, <em>right where your agents work.</em></h1>
+    <p class="sub">An open-source MCP App that renders a live task board inside your ADE.</p>
+    <div class="coins">
+      <span class="coin"><img src="../docs/logos/chatgpt.svg" /></span>
+      <span class="coin"><img src="../docs/logos/claude.svg" /></span>
+      <span class="coin"><img src="../docs/logos/antigravity.svg" /></span>
+      <span class="coin"><img src="../docs/logos/grok.svg" /></span>
+    </div>
+    <div class="foot"><span class="dot"></span><b>board.arach.dev</b> · open source · for @vercel/board</div>
+    <div class="shot">
+      <div class="host">
+        <div class="bar"><i></i><i></i><i></i><span>Your ADE</span></div>
+        <div class="body">
+          <div class="ask">Show #work on the board</div>
+          <div class="tool"><span class="dot"></span>show_board_inline · MCP App</div>
+          <img src="../docs/screens/inline-light-overview.png" />
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
