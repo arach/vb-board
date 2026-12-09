@@ -748,12 +748,15 @@ function mountBoardView(el, options = {}) {
     const sidebar = st.width !== "narrow";
     $("top").innerHTML = `<span class="vb-brand">${MARK}<span>${esc(opts.title)}</span></span>` + (v && !sidebar ? navSep + boardSwitch(v) + navSep + channelSwitch(v) : "") + `<span class="vb-spacer"></span>` + (opts.onAction ? `<button class="vb-ghost vb-btn" data-act="refresh" aria-busy="${st.busy}" title="Refresh" aria-label="Refresh">${icon("refresh")}<span class="vb-btn-label">Refresh</span></button>` : "");
   }
+  function chanButton(c, v, role = "") {
+    const n = c.threads ? `<span class="vb-chan-n">${c.threads}</span>` : c.suggested ? `<span class="vb-chan-n vb-chan-new">new</span>` : "";
+    const title = c.purpose ? ` title="${esc(`#${c.path}: ${c.purpose}`)}"` : "";
+    return `<button class="vb-chan${c.suggested ? " vb-chan-suggested" : ""}"${role ? ` role="${role}"` : ""} data-act="switch" data-channel="${esc(c.path)}" aria-current="${c.path === v.channel}"${title}><span class="vb-chan-name">${esc(c.path)}</span>${n}</button>`;
+  }
   function renderChans() {
     const v = st.view;
     if (!v) return $("chans").innerHTML = "";
-    const chans = (v.channels || []).map(
-      (c) => `<button class="vb-chan" data-act="switch" data-channel="${esc(c.path)}" aria-current="${c.path === v.channel}"><span class="vb-chan-name">${esc(c.path)}</span>${c.threads ? `<span class="vb-chan-n">${c.threads}</span>` : ""}</button>`
-    );
+    const chans = (v.channels || []).map((c) => chanButton(c, v));
     $("chans").innerHTML = `<div class="vb-chans-board"><div class="vb-eyebrow">Board</div>${boardSwitch(v, "vb-nav-block")}</div><div class="vb-chans-list"><div class="vb-eyebrow">Channels${multiBoard(v) ? ` <span class="vb-faint">in ${esc(boardName(v))}</span>` : ""}</div>${chans.join("")}</div>`;
   }
   function renderHead() {
@@ -808,9 +811,12 @@ function mountBoardView(el, options = {}) {
     }
     if (v.truncated) html = `<div class="vb-notes">Older threads were trimmed to fit.</div>` + html;
     list.innerHTML = notes + html;
-    if (!v.sections && st.lens === "feed" && (atBottom || !list.dataset.seen)) list.scrollTop = list.scrollHeight;
-    else list.scrollTop = keep;
+    const place = `${v.channel}|${v.sections ? "spec" : st.lens}`;
+    const moved = list.dataset.place !== place;
+    if (!v.sections && st.lens === "feed" && (atBottom || moved || !list.dataset.seen)) list.scrollTop = list.scrollHeight;
+    else list.scrollTop = moved ? 0 : keep;
     list.dataset.seen = "1";
+    list.dataset.place = place;
   }
   function renderInsp() {
     const insp = $("insp");
@@ -862,7 +868,7 @@ function mountBoardView(el, options = {}) {
       m.innerHTML = `<div class="vb-eyebrow">Boards</div>` + boardsOf(v).map((b) => `<button class="vb-chan vb-boardrow" role="menuitem" data-act="switch" data-board="${esc(b.name)}" aria-current="${Boolean(b.current)}"><span class="vb-chan-name">${esc(b.label || b.name)}</span></button>`).join("") + `<div class="vb-menu-note">Each board has its own channels.</div>`;
       return;
     }
-    const chans = (v.channels || []).map((c) => `<button class="vb-chan" role="menuitem" data-act="switch" data-channel="${esc(c.path)}" aria-current="${c.path === v.channel}"><span class="vb-chan-name">${esc(c.path)}</span>${c.threads ? `<span class="vb-chan-n">${c.threads}</span>` : ""}</button>`).join("");
+    const chans = (v.channels || []).map((c) => chanButton(c, v, "menuitem")).join("");
     m.innerHTML = `<div class="vb-eyebrow">Channels <span class="vb-faint">in ${esc(boardName(v))}</span></div>${chans}`;
   }
   function render() {
