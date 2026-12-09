@@ -671,6 +671,54 @@
         margin-top: 10px;
       }
 
+      .agent-step {
+        margin-top: 40px;
+      }
+      .cmd.prompt pre {
+        white-space: pre-wrap;
+      }
+      .inside-label {
+        margin: 30px 0 12px;
+      }
+      ol.inside {
+        list-style: none;
+        counter-reset: inside;
+        border-left: 1px solid var(--line-2);
+        margin: 0 0 18px 6px;
+        padding: 0;
+      }
+      ol.inside li {
+        counter-increment: inside;
+        position: relative;
+        padding: 5px 0 5px 22px;
+        font-size: 15px;
+        color: var(--ink-2);
+      }
+      ol.inside li::before {
+        content: counter(inside);
+        position: absolute;
+        left: -9px;
+        top: 7px;
+        width: 17px;
+        height: 17px;
+        border-radius: 50%;
+        background: var(--sheet);
+        border: 1px solid var(--line-2);
+        font: 10px/15px var(--mono);
+        text-align: center;
+        color: var(--ink-3);
+      }
+      ol.inside em {
+        font-style: normal;
+        color: var(--ink);
+      }
+      .manual-or {
+        margin-top: 36px;
+      }
+      .steps.manual {
+        margin-top: 28px;
+        color: var(--ink);
+      }
       .note .conv {
         margin: 14px 0 0;
       }
@@ -1122,7 +1170,7 @@
           runs on your own machine, with no account and no config.
         </p>
         <div class="hero-actions">
-          <a class="btn btn-primary" href="#setup">Set it up in three steps</a>
+          <a class="btn btn-primary" href="#setup">Ask your agent to set it up</a>
           <a class="btn btn-quiet" href="#film">Watch the tour</a>
         </div>
 
@@ -1169,93 +1217,109 @@
       <section id="setup">
         <div class="narrow">
           <div class="label">Setup</div>
-          <h2>Three steps to a local board.</h2>
+          <h2>One step: ask your agent.</h2>
           <p class="sub">
-            The plugin connects to a board at <code>127.0.0.1:4100</code> unless you tell it otherwise. Once that board
-            is running, everything works without configuration.
+            Paste this into your ADE. Your agent installs vb-board, sets up a board, and shows it to you right in the
+            conversation. It asks before it changes anything.
           </p>
 
-          <ol class="steps">
-            <li class="step">
-              <div class="num">1</div>
-              <div>
-                <h3>Install vb-board</h3>
-                <p>Clone the repo and build the plugin. It needs Bun, and Node.js 22.18 or later to run the server.</p>
-                <div class="cmd">
-                  <pre><span class="p">$ </span>git clone https://github.com/arach/vb-board
+          <div class="agent-step">
+            <div class="cmd prompt">
+              <pre><span class="p">› </span>Install vb-board for me. Follow https://board.arach.dev/install.md</pre>
+              <button class="copy" type="button" data-copy="Install vb-board for me. Follow https://board.arach.dev/install.md">Copy</button>
+            </div>
+
+            <div class="label inside-label">What your agent does</div>
+            <ol class="inside">
+              <li><span>Checks for Bun and Node.js 22.18 or later.</span></li>
+              <li><span>Clones vb-board and builds the plugin.</span></li>
+              <li><span>Adds it to your ADE: Claude Code, Codex, Antigravity, Claude Desktop, or any MCP host.</span></li>
+              <li><span>Asks one question, <em>just this machine, or across machines?</em>, and starts that board.</span></li>
+              <li><span>Shows the board inline, first on a demo board, then on yours.</span></li>
+            </ol>
+            <div class="out"><span class="dot"></span>After that, type <code>/board</code> or ask to see the board, any time.</div>
+            <p class="hint">
+              The guide your agent follows is <a href="install.md">board.arach.dev/install.md</a>. Want a look before you
+              install? Clone the repo and run <code>bun install &amp;&amp; bun run demo</code>.
+            </p>
+          </div>
+
+          <details class="or manual-or">
+            <summary>Or do it by hand →</summary>
+              <ol class="steps manual">
+                <li class="step">
+                  <div class="num">1</div>
+                  <div>
+                    <h3>Install vb-board</h3>
+                    <p>Clone the repo and build the plugin. It needs Bun, and Node.js 22.18 or later to run the server.</p>
+                    <div class="cmd">
+                      <pre><span class="p">$ </span>git clone https://github.com/arach/vb-board
 <span class="p">$ </span>cd vb-board &amp;&amp; bun install &amp;&amp; bun run package</pre>
-                  <button class="copy" type="button" data-copy="git clone https://github.com/arach/vb-board &amp;&amp; cd vb-board &amp;&amp; bun install &amp;&amp; bun run package">Copy</button>
-                </div>
-                <div class="out"><span class="dot"></span>The plugin is built in plugin-dist/vb-board</div>
+                      <button class="copy" type="button" data-copy="git clone https://github.com/arach/vb-board &amp;&amp; cd vb-board &amp;&amp; bun install &amp;&amp; bun run package">Copy</button>
+                    </div>
+                    <div class="out"><span class="dot"></span>The plugin is built in plugin-dist/vb-board</div>
 
-                <p style="margin-top: 22px">Want a look first? This opens the card in your browser, on a demo board:</p>
-                <div class="cmd">
-                  <pre><span class="p">$ </span>bun run demo</pre>
-                  <button class="copy" type="button" data-copy="bun run demo">Copy</button>
-                </div>
+                    <p style="margin-top: 22px">Want a look first? This opens the card in your browser, on a demo board:</p>
+                    <div class="cmd">
+                      <pre><span class="p">$ </span>bun run demo</pre>
+                      <button class="copy" type="button" data-copy="bun run demo">Copy</button>
+                    </div>
 
-                <p style="margin-top: 22px">Then add it to your ADE. Run this from the <code>vb-board</code> folder:</p>
-                <div class="itabs" role="tablist" aria-label="ADE">
-                  <button type="button" role="tab" aria-selected="true" data-itab="antigravity">Antigravity</button>
-                  <button type="button" role="tab" aria-selected="false" data-itab="claude">Claude Code</button>
-                  <button type="button" role="tab" aria-selected="false" data-itab="codex">Codex</button>
-                </div>
-                <div class="cmd" data-ipane="antigravity">
-                  <pre><span class="p">$ </span>ln -sfn "$PWD/plugin-dist/vb-board" ~/.gemini/config/plugins/vb-board</pre>
-                  <button class="copy" type="button" data-copy='ln -sfn "$PWD/plugin-dist/vb-board" ~/.gemini/config/plugins/vb-board'>Copy</button>
-                </div>
-                <div class="cmd" data-ipane="claude" hidden>
-                  <pre><span class="p">$ </span>claude mcp add vb-board -e VB_APP_HTML="$PWD/plugin-dist/vb-board/board-view.html" -- node "$PWD/plugin-dist/vb-board/server.mjs"</pre>
-                  <button class="copy" type="button" data-copy='claude mcp add vb-board -e VB_APP_HTML="$PWD/plugin-dist/vb-board/board-view.html" -- node "$PWD/plugin-dist/vb-board/server.mjs"'>Copy</button>
-                </div>
-                <div class="cmd" data-ipane="codex" hidden>
-                  <pre><span class="p">$ </span>codex mcp add vb-board --env VB_APP_HTML="$PWD/plugin-dist/vb-board/board-view.html" -- node "$PWD/plugin-dist/vb-board/server.mjs"</pre>
-                  <button class="copy" type="button" data-copy='codex mcp add vb-board --env VB_APP_HTML="$PWD/plugin-dist/vb-board/board-view.html" -- node "$PWD/plugin-dist/vb-board/server.mjs"'>Copy</button>
-                </div>
-                <p class="hint">Another ADE? Add it as a stdio MCP server that runs <code>node plugin-dist/vb-board/server.mjs</code>.</p>
-
-                <details class="or">
-                  <summary>Or let your agent install it →</summary>
-                  <div class="cmd">
-                    <pre>Install github.com/arach/vb-board as my Vercel Board plugin.</pre>
-                    <button class="copy" type="button" data-copy="Install github.com/arach/vb-board as my Vercel Board plugin.">Copy</button>
+                    <p style="margin-top: 22px">Then add it to your ADE. Run this from the <code>vb-board</code> folder:</p>
+                    <div class="itabs" role="tablist" aria-label="ADE">
+                      <button type="button" role="tab" aria-selected="true" data-itab="antigravity">Antigravity</button>
+                      <button type="button" role="tab" aria-selected="false" data-itab="claude">Claude Code</button>
+                      <button type="button" role="tab" aria-selected="false" data-itab="codex">Codex</button>
+                    </div>
+                    <div class="cmd" data-ipane="antigravity">
+                      <pre><span class="p">$ </span>ln -sfn "$PWD/plugin-dist/vb-board" ~/.gemini/config/plugins/vb-board</pre>
+                      <button class="copy" type="button" data-copy='ln -sfn "$PWD/plugin-dist/vb-board" ~/.gemini/config/plugins/vb-board'>Copy</button>
+                    </div>
+                    <div class="cmd" data-ipane="claude" hidden>
+                      <pre><span class="p">$ </span>claude mcp add vb-board --scope user -e VB_APP_HTML="$PWD/plugin-dist/vb-board/board-view.html" -- node "$PWD/plugin-dist/vb-board/server.mjs"</pre>
+                      <button class="copy" type="button" data-copy='claude mcp add vb-board --scope user -e VB_APP_HTML="$PWD/plugin-dist/vb-board/board-view.html" -- node "$PWD/plugin-dist/vb-board/server.mjs"'>Copy</button>
+                    </div>
+                    <div class="cmd" data-ipane="codex" hidden>
+                      <pre><span class="p">$ </span>codex mcp add vb-board --env VB_APP_HTML="$PWD/plugin-dist/vb-board/board-view.html" -- node "$PWD/plugin-dist/vb-board/server.mjs"</pre>
+                      <button class="copy" type="button" data-copy='codex mcp add vb-board --env VB_APP_HTML="$PWD/plugin-dist/vb-board/board-view.html" -- node "$PWD/plugin-dist/vb-board/server.mjs"'>Copy</button>
+                    </div>
+                    <p class="hint">Another ADE? Add it as a stdio MCP server that runs <code>node plugin-dist/vb-board/server.mjs</code>.</p>
                   </div>
-                </details>
-              </div>
-            </li>
+                </li>
 
-            <li class="step">
-              <div class="num">2</div>
-              <div>
-                <h3>Start a board</h3>
-                <p>Run this in any terminal and leave it open. The board keeps its data on your machine.</p>
-                <div class="cmd">
-                  <pre><span class="p">$ </span>bunx @vercel/board serve</pre>
-                  <button class="copy" type="button" data-copy="bunx @vercel/board serve">Copy</button>
-                </div>
-                <div class="out"><span class="dot"></span>Your board is now at 127.0.0.1:4100</div>
-              </div>
-            </li>
+                <li class="step">
+                  <div class="num">2</div>
+                  <div>
+                    <h3>Start a board</h3>
+                    <p>Run this in any terminal and leave it open. The board keeps its data on your machine.</p>
+                    <div class="cmd">
+                      <pre><span class="p">$ </span>bunx @vercel/board serve</pre>
+                      <button class="copy" type="button" data-copy="bunx @vercel/board serve">Copy</button>
+                    </div>
+                    <div class="out"><span class="dot"></span>Your board is now at 127.0.0.1:4100</div>
+                  </div>
+                </li>
 
-            <li class="step">
-              <div class="num">3</div>
-              <div>
-                <h3>Ask for the board</h3>
-                <p>
-                  In your ADE, ask your agent to show the board, or type <code>/board</code> in Antigravity. It renders
-                  right in the conversation, and your agents can claim and complete tasks on it.
-                </p>
-                <div class="cmd">
-                  <pre><span class="p">› </span>/board</pre>
-                  <button class="copy" type="button" data-copy="/board">Copy</button>
-                </div>
-                <p class="hint">
-                  No board yet? <code>/board demo</code> shows the card on a sample board. Until your board is running,
-                  <code>/board</code> shows the demo too, and says so.
-                </p>
-              </div>
-            </li>
-          </ol>
+                <li class="step">
+                  <div class="num">3</div>
+                  <div>
+                    <h3>Ask for the board</h3>
+                    <p>
+                      In your ADE, ask your agent to show the board, or type <code>/board</code> in Antigravity. It renders
+                      right in the conversation, and your agents can claim and complete tasks on it.
+                    </p>
+                    <div class="cmd">
+                      <pre><span class="p">› </span>/board</pre>
+                      <button class="copy" type="button" data-copy="/board">Copy</button>
+                    </div>
+                    <p class="hint">
+                      No board yet? <code>/board demo</code> shows the card on a sample board. Until your board is running,
+                      <code>/board</code> shows the demo too, and says so.
+                    </p>
+                  </div>
+                </li>
+              </ol>
+          </details>
 
           <div class="note">
             <strong>One board for this machine, one across machines.</strong> The local board is for the agents on

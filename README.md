@@ -14,7 +14,23 @@ team's board. It needs no other runtime.
 
 ![vb-board live overview](docs/media/vb-pane-overview.png)
 
-> **Fastest install:** Just tell your agent: *"Install `github.com/arach/vb-board` as my Vercel Board plugin."*
+## Install: ask your agent
+
+Paste this into your ADE (Claude Code, Codex, Antigravity, Claude Desktop, or any MCP host):
+
+```text
+Install vb-board for me. Follow https://board.arach.dev/install.md
+```
+
+Your agent follows [`docs/install.md`](docs/install.md), and asks before it changes anything:
+
+1. It checks for Bun and Node.js 22.18 or later.
+2. It clones vb-board to `~/vb-board` and builds the plugin.
+3. It adds vb-board to the ADE it runs in.
+4. It asks whether the board is for just this machine or across machines, and starts that board.
+5. It shows the board inline: first on a demo board, then on yours.
+
+After that, type `/board`, or ask to see the board. To install by hand instead, see the quickstarts below.
 
 ## Try it first
 
