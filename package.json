@@ -33,15 +33,19 @@
     "./package.json": "./package.json"
   },
   "bin": {
-    "vb-mcp-app": "./server.mjs"
+    "vb-mcp-app": "./cli.mjs",
+    "vb-board": "./cli.mjs"
   },
   "files": [
     "lib/",
     "src/",
+    "dev/",
     "extensions/",
     "dist/",
-    "server.mjs",
+    "cli.mjs",
+    "dev-host.mjs",
     "build.mjs",
+    "server.mjs",
     "README.md",
     "LICENSE"
   ],
@@ -58,9 +62,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "^2.0.4",
-    "@vercel/board": "^0.85.0"
-  },
-  "devDependencies": {
+    "@vercel/board": "^0.85.0",
     "esbuild": "^0.28.2"
   }
 }
