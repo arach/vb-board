@@ -58,7 +58,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "^2.0.4",
-    "@vercel/board": "^0.52.0"
+    "@vercel/board": "^0.85.0"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"
